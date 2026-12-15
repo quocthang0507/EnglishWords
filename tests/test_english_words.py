@@ -1,4 +1,4 @@
-"""Unit tests for GetPhonetics.py, vocab_tool.py, and repository datasets."""
+"""Unit tests for EnglishWords modules, shims, and repository datasets."""
 
 from __future__ import annotations
 
@@ -11,11 +11,17 @@ from pathlib import Path
 from unittest import mock
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-if str(REPO_ROOT) not in sys.path:
-    sys.path.insert(0, str(REPO_ROOT))
+SRC_DIR = REPO_ROOT / "src"
+for p in (str(REPO_ROOT), str(SRC_DIR)):
+    if p not in sys.path:
+        sys.path.insert(0, p)
 
 import GetPhonetics
 import vocab_tool
+from english_words import config
+from english_words.favorites import UserStateStore
+from english_words.repository import find_related_entries
+from english_words.speech import SpeechEngine
 
 
 class TestGetPhonetics(unittest.TestCase):
@@ -100,7 +106,6 @@ class TestGetPhonetics(unittest.TestCase):
                 stats = GetPhonetics.process(
                     src, output_filename=out, delay=0, use_local_index=False
                 )
-                # Running a second time should overwrite, not append/duplicate
                 GetPhonetics.process(
                     src, output_filename=out, delay=0, use_local_index=False
                 )
@@ -206,6 +211,7 @@ class TestVocabTool(unittest.TestCase):
             self.assertIn("duplicated_phonetics_in_meaning", codes)
 
         repo_report = vocab_tool.validate_datasets(base_dir=REPO_ROOT)
+        self.assertEqual(len(repo_report.files_checked), 11)
         self.assertTrue(repo_report.is_clean, msg=f"Repo errors: {repo_report.errors}")
 
     def test_export_all_formats_and_dedupe(self) -> None:
@@ -261,7 +267,6 @@ class TestVocabTool(unittest.TestCase):
             self.assertEqual(len(set(q.choices)), 4)
             self.assertIn(q.answer, q.choices)
 
-        # Simulate answering first choice for each question in typing mode
         answers = iter([q.answer for q in q1])
         outputs: list[str] = []
         score, total = vocab_tool.run_quiz(
@@ -290,6 +295,75 @@ class TestVocabTool(unittest.TestCase):
             result = target.read_text(encoding="utf-8-sig").splitlines()
             self.assertEqual(result[0], "ability /əˈbɪləti/, /əˈbɪləti/; khả năng")
             self.assertEqual(result[1], "missingword; chưa có")
+
+
+class TestNewPackageModules(unittest.TestCase):
+    def test_resolve_data_file_across_new_layout(self) -> None:
+        p_phon = config.resolve_data_file("new_toefl.txt", base_dir=REPO_ROOT)
+        p_raw = config.resolve_data_file("toefl.txt", base_dir=REPO_ROOT)
+        p_tab = config.resolve_data_file("en-vi.txt", base_dir=REPO_ROOT)
+        self.assertIsNotNone(p_phon)
+        self.assertIsNotNone(p_raw)
+        self.assertIsNotNone(p_tab)
+        assert p_phon and p_raw and p_tab
+        self.assertEqual(p_phon.parent.name, "phonetics")
+        self.assertEqual(p_raw.parent.name, "raw")
+        self.assertEqual(p_tab.parent.name, "data")
+
+    def test_find_related_entries(self) -> None:
+        entries = [
+            vocab_tool.VocabEntry(word="abandon", meaning="từ bỏ", dataset="ielts"),
+            vocab_tool.VocabEntry(word="abandon", meaning="bỏ rơi", dataset="toefl"),
+            vocab_tool.VocabEntry(word="other", meaning="khác", dataset="toefl"),
+        ]
+        related = find_related_entries(entries, "ABANDON", exclude_dataset="ielts")
+        self.assertEqual(len(related), 1)
+        self.assertEqual(related[0].dataset, "toefl")
+
+    def test_user_state_store_persistence(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            state_path = Path(tmp) / "state.json"
+            store = UserStateStore(path=state_path)
+            self.assertTrue(store.toggle_favorite("accommodate"))
+            self.assertTrue(store.is_favorite("ACCOMMODATE"))
+            store.add_history("ability")
+            store.add_history("accommodate")
+            store.add_history("ability")  # moves to front without duplicate
+            store.theme = "Dark"
+            store.speech_speed = 0.75
+            store.save()
+
+            reloaded = UserStateStore(path=state_path)
+            self.assertTrue(reloaded.is_favorite("accommodate"))
+            self.assertEqual(reloaded.history, ["ability", "accommodate"])
+            self.assertEqual(reloaded.theme, "Dark")
+            self.assertEqual(reloaded.speech_speed, 0.75)
+            self.assertFalse(reloaded.toggle_favorite("accommodate"))
+            self.assertFalse(reloaded.is_favorite("accommodate"))
+
+    def test_speech_engine_command_and_stop(self) -> None:
+        engine = SpeechEngine()
+        voices = {"Daniel", "Samantha", "Linh"}
+        cmd_uk = engine.build_say_command("hello", accent="uk", speed=0.75, available_voices=voices)
+        cmd_us = engine.build_say_command("hello", accent="us", speed=1.25, available_voices=voices)
+        cmd_vi = engine.build_say_command("xin chào", accent="vi", speed=1.0, available_voices=voices)
+
+        self.assertIn("Daniel", cmd_uk)
+        self.assertIn("131", cmd_uk)
+        self.assertIn("Samantha", cmd_us)
+        self.assertIn("219", cmd_us)
+        self.assertIn("Linh", cmd_vi)
+        self.assertIn("175", cmd_vi)
+
+        # Missing voice falls back cleanly without -v
+        cmd_fallback = engine.build_say_command("hello", accent="uk", speed=1.0, available_voices={"Other"})
+        self.assertNotIn("-v", cmd_fallback)
+
+        fake_proc = mock.MagicMock()
+        fake_proc.poll.return_value = None
+        engine._proc = fake_proc
+        engine.stop()
+        fake_proc.terminate.assert_called_once()
 
 
 if __name__ == "__main__":

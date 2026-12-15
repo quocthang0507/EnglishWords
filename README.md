@@ -1,56 +1,84 @@
 # EnglishWords
 
-Kho dữ liệu từ vựng tiếng Anh – tiếng Việt kèm công cụ tra cứu, kiểm tra dữ liệu, lấy phiên âm IPA, xuất dữ liệu (JSON/CSV/TSV/Anki) và luyện tập qua terminal. Không cần cài đặt thư viện bên thứ ba (chỉ dùng Python 3 standard library).
+Ứng dụng từ điển Anh–Việt offline có phát âm (GUI desktop hiện đại với `CustomTkinter`), kèm bộ công cụ dòng lệnh (CLI) để tra cứu, kiểm tra dữ liệu, lấy phiên âm IPA, xuất Anki/JSON/CSV/TSV và luyện tập từ vựng.
 
-## Bộ dữ liệu
+## Cấu trúc dự án
 
-- `essential3000.txt` / `new_essential3000.txt`: 3000 từ vựng cơ bản (có phiên âm UK/US trong bản `new_*`).
-- `ielts.txt` / `new_ielts.txt`: Từ vựng IELTS.
-- `toefl.txt` / `new_toefl.txt`: Từ vựng TOEFL.
-- `toeic.txt` / `new_toeic.txt`: Từ vựng TOEIC phân nhóm theo chủ đề.
-- `irregverbs.txt`: Bảng động từ bất quy tắc (`V1 \t V2 \t V3 ; nghĩa`).
-- `en-vi.txt`, `vi-en.txt`: Từ điển song ngữ Anh–Việt / Việt–Anh phân cách bằng tab.
-- `wordsEnNew.txt`: Danh sách từ tiếng Anh (~85.000 từ).
+```text
+EnglishWords/
+├── data/
+│   ├── raw/                  # Danh sách từ vựng gốc (essential3000, ielts, toefl, toeic)
+│   ├── phonetics/            # Bản đã bổ sung phiên âm IPA UK/US (new_*.txt)
+│   ├── irregverbs.txt        # Động từ bất quy tắc (V1 / V2 / V3)
+│   ├── en-vi.txt             # Từ điển song ngữ Anh–Việt
+│   ├── vi-en.txt             # Từ điển song ngữ Việt–Anh
+│   └── wordsEnNew.txt        # Danh sách ~85.000 từ tiếng Anh
+├── src/english_words/
+│   ├── config.py             # Đường dẫn và phân giải dữ liệu
+│   ├── models.py             # Dataclass VocabEntry, ValidationReport, QuizQuestion
+│   ├── repository.py         # Đọc/tìm kiếm/thống kê/kiểm tra/xuất dữ liệu
+│   ├── phonetics.py          # Lấy phiên âm IPA từ Oxford Learner's Dictionaries
+│   ├── quiz.py               # Sinh câu hỏi và luyện tập từ vựng
+│   ├── speech.py             # Phát âm offline (macOS `say`, Linux `espeak`, fallback `pyttsx3`)
+│   ├── favorites.py          # Lưu từ yêu thích, lịch sử tra cứu, theme & tốc độ đọc
+│   ├── cli.py                # Giao diện CLI thống nhất
+│   └── gui/                  # Ứng dụng Desktop GUI (CustomTkinter)
+├── scripts/
+│   ├── run_gui.py            # Khởi chạy ứng dụng GUI
+│   └── run_cli.py            # Khởi chạy công cụ CLI
+├── tests/                    # Unit tests & GUI smoke tests
+├── GetPhonetics.py           # Shim tương thích ngược cho phonetics CLI/module
+├── vocab_tool.py             # Shim tương thích ngược cho CLI chính
+└── requirements.txt
+```
 
-## Công cụ `vocab_tool.py`
+## Cài đặt môi trường ảo (`venv`)
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install --upgrade pip
+pip install -r requirements.txt
+```
+
+## Chạy ứng dụng từ điển GUI
+
+```bash
+.venv/bin/python scripts/run_gui.py
+# hoặc:
+.venv/bin/python vocab_tool.py gui
+```
+
+**Tính năng nổi bật của GUI:**
+- **Tra từ tức thì**: Tìm kiếm trực tiếp theo từ tiếng Anh hoặc nghĩa tiếng Việt (có lọc theo bộ từ và khớp chính xác), gợi ý từ mỗi ngày, lịch sử tra cứu và đối chiếu nghĩa ở các bộ từ khác.
+- **Phát âm offline UK / US / Tiếng Việt**: Hỗ trợ chọn tốc độ đọc (`0.75x`, `1.0x`, `1.25x`), dùng giọng bản địa trên macOS (`Daniel` UK, `Samantha` US, `Linh` Việt) hoặc `espeak`/`pyttsx3` trên hệ điều hành khác.
+- **Yêu thích & Luyện tập**: Lưu từ vựng yêu thích, ôn tập theo chế độ **Trắc nghiệm** hoặc **Flashcard** (hỗ trợ cả 2 chiều Anh → Việt / Việt → Anh).
+- **Giao diện Dark / Light / System**: Phím tắt `⌘K`/`Ctrl+K` (tìm nhanh), `↑`/`↓` (chọn từ), `Enter` (phát âm), `⌘S`/`Ctrl+S` (lưu từ).
+
+## Công cụ dòng lệnh (CLI)
 
 ```bash
 # Tra cứu từ hoặc nghĩa tiếng Việt
-python3 vocab_tool.py search "accommodate"
-python3 vocab_tool.py search "hợp đồng" --dataset toeic
+.venv/bin/python vocab_tool.py search "accommodate"
 
-# Thống kê số lượng từ và tỉ lệ có phiên âm
-python3 vocab_tool.py stats
-python3 vocab_tool.py stats --json
+# Thống kê bộ dữ liệu
+.venv/bin/python vocab_tool.py stats
 
-# Kiểm tra lỗi định dạng trong toàn bộ file dữ liệu
-python3 vocab_tool.py validate
+# Kiểm tra lỗi định dạng toàn bộ dữ liệu
+.venv/bin/python vocab_tool.py validate
 
-# Xuất dữ liệu sang JSON, CSV, TSV hoặc Anki (có tùy chọn gộp trùng lặp)
-python3 vocab_tool.py export --dataset toefl --format json -o toefl.json
-python3 vocab_tool.py export --dataset all --dedupe --format anki -o anki_deck.txt
+# Xuất dữ liệu sang JSON, CSV, TSV hoặc Anki
+.venv/bin/python vocab_tool.py export --dataset all --dedupe --format anki -o anki_deck.txt
 
-# Luyện từ vựng trên terminal (mc: trắc nghiệm, flashcard: thẻ nhớ, typing: gõ đáp án)
-python3 vocab_tool.py quiz --dataset ielts -n 10 --mode mc
+# Luyện từ vựng trên terminal
+.venv/bin/python vocab_tool.py quiz --dataset ielts -n 10 --mode mc
 
-# Điền bổ sung phiên âm offline từ các file new_*.txt có sẵn
-python3 vocab_tool.py backfill-phonetics toeic.txt -o new_toeic.txt --dry-run
+# Lấy phiên âm IPA
+.venv/bin/python GetPhonetics.py --word accommodate
 ```
 
-## Công cụ `GetPhonetics.py`
-
-Lấy phiên âm IPA (Anh–Anh / Anh–Mỹ) từ Oxford Learner's Dictionaries (kết hợp cache từ các file `new_*.txt` sẵn có):
+## Chạy kiểm thử
 
 ```bash
-# Tra phiên âm một từ
-python3 GetPhonetics.py --word accommodate
-
-# Bổ sung phiên âm cho file từ vựng (hỗ trợ --resume khi chạy lại)
-python3 GetPhonetics.py toeic.txt -o new_toeic.txt --resume --delay 0.2
-```
-
-## Chạy kiểm thử (Unit Tests)
-
-```bash
-python3 -m unittest discover -s tests -v
+PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m unittest discover -s tests -v
 ```

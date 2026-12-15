@@ -1,0 +1,222 @@
+"""Unified CLI entry point for EnglishWords."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from collections import Counter
+from typing import Sequence
+
+from . import phonetics as phon_mod
+from .config import ALL_DATASETS, PROJECT_ROOT
+from .quiz import run_quiz
+from .repository import (
+    backfill_phonetics,
+    compute_stats,
+    export_entries,
+    load_all_datasets,
+    load_dataset,
+    search_entries,
+    validate_datasets,
+)
+
+
+def _cmd_search(args: argparse.Namespace) -> int:
+    datasets = [args.dataset] if args.dataset and args.dataset != "all" else None
+    entries = load_all_datasets(base_dir=args.dir, datasets=datasets, raw=args.raw)
+    matches = search_entries(
+        entries,
+        args.query,
+        exact=args.exact,
+        regex=args.regex,
+        limit=args.limit,
+    )
+    if not matches:
+        print("No matching entries found.")
+        return 0
+
+    for entry in matches:
+        phon = f" {entry.phonetics}" if entry.phonetics else ""
+        extra = f" [{entry.extra}]" if entry.extra else ""
+        cat = f" ({entry.category})" if entry.category else ""
+        print(f"[{entry.dataset}]{cat} {entry.word}{phon}{extra} ; {entry.meaning}")
+    print(f"\nFound {len(matches)} result(s).")
+    return 0
+
+
+def _cmd_stats(args: argparse.Namespace) -> int:
+    datasets = [args.dataset] if args.dataset and args.dataset != "all" else list(ALL_DATASETS)
+    rows: list[dict[str, object]] = []
+    for ds in datasets:
+        try:
+            entries = load_dataset(ds, base_dir=args.dir, raw=args.raw)
+        except FileNotFoundError:
+            continue
+        rows.append(compute_stats(entries, ds))
+
+    if args.json:
+        print(json.dumps(rows, ensure_ascii=False, indent=2))
+        return 0
+
+    header = (
+        f"{'Dataset':<15} {'Total':>7} {'Phonetics':>10} {'Missing':>8} "
+        f"{'Cov%':>7} {'Dups':>6} {'Cats':>6}"
+    )
+    print(header)
+    print("-" * len(header))
+    for r in rows:
+        print(
+            f"{r['dataset']:<15} {r['total']:>7} {r['with_phonetics']:>10} "
+            f"{r['missing_phonetics']:>8} {r['phonetic_coverage_pct']:>6.1f}% "
+            f"{r['duplicate_headwords']:>6} {r['categories']:>6}"
+        )
+    return 0
+
+
+def _cmd_validate(args: argparse.Namespace) -> int:
+    datasets = [args.dataset] if args.dataset and args.dataset != "all" else None
+    report = validate_datasets(base_dir=args.dir, datasets=datasets)
+    print(f"Checked {len(report.files_checked)} file(s): {', '.join(report.files_checked)}")
+    print(f"Errors: {len(report.errors)} | Warnings: {len(report.warnings)}")
+
+    for issue in report.errors:
+        print(f"  [ERROR] {issue.file}:{issue.line_number} ({issue.code}): {issue.message}")
+    if args.verbose:
+        for issue in report.warnings:
+            print(f"  [WARN]  {issue.file}:{issue.line_number} ({issue.code}): {issue.message}")
+    elif report.warnings:
+        counts = Counter(w.code for w in report.warnings)
+        summary = ", ".join(f"{k}={v}" for k, v in sorted(counts.items()))
+        print(f"Warning breakdown (use -v to list): {summary}")
+
+    return 0 if report.is_clean else 1
+
+
+def _cmd_export(args: argparse.Namespace) -> int:
+    datasets = None if args.dataset == "all" else [args.dataset]
+    entries = load_all_datasets(base_dir=args.dir, datasets=datasets, raw=args.raw)
+    written = export_entries(entries, args.output, args.format, dedupe=args.dedupe)
+    print(f"Exported {written} entries to {args.output} ({args.format}).")
+    return 0
+
+
+def _cmd_quiz(args: argparse.Namespace) -> int:
+    datasets = None if args.dataset == "all" else [args.dataset]
+    entries = load_all_datasets(base_dir=args.dir, datasets=datasets, raw=args.raw)
+    run_quiz(
+        entries,
+        count=args.count,
+        mode=args.mode,
+        direction=args.direction,
+        seed=args.seed,
+    )
+    return 0
+
+
+def _cmd_backfill(args: argparse.Namespace) -> int:
+    stats = backfill_phonetics(
+        args.target_file,
+        output_file=args.output,
+        dry_run=args.dry_run,
+        index_dir=args.dir,
+    )
+    mode_tag = " (dry-run)" if args.dry_run else ""
+    print(
+        f"Backfill complete{mode_tag}: updated={stats['updated']}, "
+        f"already_present={stats['already_present']}, still_missing={stats['still_missing']}"
+    )
+    return 0
+
+
+def _cmd_gui(args: argparse.Namespace) -> int:
+    from .gui.app import launch_app
+
+    launch_app(base_dir=args.dir)
+    return 0
+
+
+def _cmd_phonetics(args: argparse.Namespace) -> int:
+    return phon_mod.main(args.phonetics_args)
+
+
+def build_arg_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        description="Vocabulary CLI & GUI tool for EnglishWords datasets."
+    )
+    parser.add_argument(
+        "--dir",
+        default=str(PROJECT_ROOT),
+        help="Project directory containing data/ or vocabulary files",
+    )
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p_gui = sub.add_parser("gui", help="Launch the desktop dictionary GUI app")
+    p_gui.set_defaults(func=_cmd_gui)
+
+    p_search = sub.add_parser("search", help="Search words and Vietnamese meanings")
+    p_search.add_argument("query", help="Search keyword or pattern")
+    p_search.add_argument("--dataset", default="all", help="Dataset name or 'all'")
+    p_search.add_argument("--exact", action="store_true", help="Exact match")
+    p_search.add_argument("--regex", action="store_true", help="Treat query as regex")
+    p_search.add_argument("--limit", type=int, default=25, help="Max results (default: 25)")
+    p_search.add_argument("--raw", action="store_true", help="Use raw files without phonetics")
+    p_search.set_defaults(func=_cmd_search)
+
+    p_stats = sub.add_parser("stats", help="Show dataset statistics")
+    p_stats.add_argument("--dataset", default="all", help="Dataset name or 'all'")
+    p_stats.add_argument("--raw", action="store_true", help="Use raw files without phonetics")
+    p_stats.add_argument("--json", action="store_true", help="Output JSON")
+    p_stats.set_defaults(func=_cmd_stats)
+
+    p_val = sub.add_parser("validate", help="Validate formatting and data quality")
+    p_val.add_argument("--dataset", default="all", help="Dataset name or 'all'")
+    p_val.add_argument("-v", "--verbose", action="store_true", help="Show all warnings")
+    p_val.set_defaults(func=_cmd_validate)
+
+    p_exp = sub.add_parser("export", help="Export datasets to JSON, CSV, TSV, or Anki")
+    p_exp.add_argument("--dataset", required=True, help="Dataset name or 'all'")
+    p_exp.add_argument(
+        "--format", required=True, choices=["json", "csv", "tsv", "anki"], help="Output format"
+    )
+    p_exp.add_argument("-o", "--output", required=True, help="Output file path")
+    p_exp.add_argument("--dedupe", action="store_true", help="Merge duplicate headwords")
+    p_exp.add_argument("--raw", action="store_true", help="Use raw files without phonetics")
+    p_exp.set_defaults(func=_cmd_export)
+
+    p_quiz = sub.add_parser("quiz", help="Interactive terminal vocabulary quiz")
+    p_quiz.add_argument("--dataset", default="essential3000", help="Dataset name or 'all'")
+    p_quiz.add_argument("-n", "--count", type=int, default=10, help="Number of questions")
+    p_quiz.add_argument(
+        "--mode", choices=["mc", "flashcard", "typing"], default="mc", help="Quiz mode"
+    )
+    p_quiz.add_argument(
+        "--direction",
+        choices=["en-vi", "vi-en"],
+        default="en-vi",
+        help="Prompt direction",
+    )
+    p_quiz.add_argument("--seed", type=int, default=None, help="Random seed")
+    p_quiz.add_argument("--raw", action="store_true", help="Use raw files without phonetics")
+    p_quiz.set_defaults(func=_cmd_quiz)
+
+    p_bf = sub.add_parser(
+        "backfill-phonetics",
+        help="Offline backfill of missing phonetics using local new_*.txt files",
+    )
+    p_bf.add_argument("target_file", help="Target vocabulary file to backfill")
+    p_bf.add_argument("-o", "--output", help="Output file path (default: overwrite target)")
+    p_bf.add_argument("--dry-run", action="store_true", help="Report counts without writing")
+    p_bf.set_defaults(func=_cmd_backfill)
+
+    p_ph = sub.add_parser("phonetics", help="Run IPA phonetics fetcher")
+    p_ph.add_argument("phonetics_args", nargs=argparse.REMAINDER)
+    p_ph.set_defaults(func=_cmd_phonetics)
+
+    return parser
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = build_arg_parser()
+    args = parser.parse_args(list(argv) if argv is not None else None)
+    return int(args.func(args))
