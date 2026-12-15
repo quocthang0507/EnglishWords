@@ -6,26 +6,29 @@
       "type": "pickString",
       "description": "Chọn bộ từ vựng cần tải nghĩa & ví dụ từ Oxford",
       "options": [
+        "all",
         "essential3000",
         "ielts",
         "toefl",
         "toeic",
-        "words_en"
+        "irregverbs",
+        "words_en",
+        "all_with_85k"
       ],
-      "default": "essential3000"
+      "default": "all"
     },
     {
       "id": "enrichLimit",
       "type": "pickString",
-      "description": "Số lượng từ mới tối đa tải trong lượt chạy này (có hỗ trợ resume)",
+      "description": "Số lượng từ mới tối đa tải mỗi bộ ('full' = chạy hết toàn bộ, có hỗ trợ resume)",
       "options": [
-        "10",
+        "full",
         "20",
         "50",
         "100",
         "500"
       ],
-      "default": "20"
+      "default": "full"
     }
   ],
   "tasks": [
@@ -40,6 +43,33 @@
         "${input:enrichDataset}",
         "--limit",
         "${input:enrichLimit}",
+        "--delay",
+        "0.25"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}",
+        "env": {
+          "PYTHONPATH": "${workspaceFolder}/src"
+        }
+      },
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "clear": true
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Enrich ALL Datasets (Full / Resume)",
+      "type": "shell",
+      "command": "${workspaceFolder}/.venv/bin/python",
+      "args": [
+        "${workspaceFolder}/scripts/run_cli.py",
+        "enrich",
+        "--dataset",
+        "all",
+        "--limit",
+        "full",
         "--delay",
         "0.25"
       ],

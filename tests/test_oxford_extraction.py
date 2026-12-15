@@ -18,7 +18,7 @@ for p in (str(REPO_ROOT), str(SRC_DIR)):
     if p not in sys.path:
         sys.path.insert(0, p)
 
-from english_words import oxford, phonetics  # noqa: E402
+from english_words import cli, oxford, phonetics  # noqa: E402
 from english_words.index import VocabIndex  # noqa: E402
 
 
@@ -378,6 +378,44 @@ class TestOxfordFullEntryAndEnricher(unittest.TestCase):
     def test_get_ssl_context_returns_ssl_context(self) -> None:
         ctx = phonetics.get_ssl_context()
         self.assertIsInstance(ctx, ssl.SSLContext)
+
+    def test_cli_enrich_all_datasets_and_full_limit(self) -> None:
+        self.assertIsNone(cli._parse_limit("full"))
+        self.assertIsNone(cli._parse_limit("all"))
+        self.assertIsNone(cli._parse_limit("0"))
+        self.assertEqual(cli._parse_limit("20"), 20)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            phon_dir = base / "data" / "phonetics"
+            phon_dir.mkdir(parents=True)
+            (phon_dir / "new_essential3000.txt").write_text(
+                "hello; xin chào\n", encoding="utf-8-sig"
+            )
+            (phon_dir / "new_ielts.txt").write_text(
+                "abandon; từ bỏ\n", encoding="utf-8-sig"
+            )
+
+            def fake_status(word: str, timeout: float = 10.0) -> tuple[dict[str, object] | None, str]:
+                return {
+                    "word": word,
+                    "pos": "noun",
+                    "cefr": "A1",
+                    "phonetics_uk": "",
+                    "phonetics_us": "",
+                    "audio_uk": "",
+                    "audio_us": "",
+                    "inflections": "",
+                    "senses": [{"num": 1, "cefr": "A1", "labels": "", "definition": "def", "examples": ["ex"]}],
+                }, "ok"
+
+            with mock.patch.object(oxford, "fetch_oxford_entry_status", side_effect=fake_status):
+                rc = cli.main(
+                    ["--dir", str(base), "enrich", "--dataset", "all", "--limit", "full", "--delay", "0"]
+                )
+            self.assertEqual(rc, 0)
+            self.assertTrue((base / "data" / "enriched" / "essential3000.jsonl").exists())
+            self.assertTrue((base / "data" / "enriched" / "ielts.jsonl").exists())
 
 
 if __name__ == "__main__":

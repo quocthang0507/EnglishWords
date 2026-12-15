@@ -11,7 +11,7 @@ from typing import Sequence
 
 from . import oxford as oxford_mod
 from . import phonetics as phon_mod
-from .config import ALL_DATASETS, PROJECT_ROOT, WORDLIST_DATASET
+from .config import ALL_DATASETS, PROJECT_ROOT, SEMICOLON_DATASETS, WORDLIST_DATASET
 from .index import VocabIndex
 from .quiz import run_quiz
 from .repository import (
@@ -20,6 +20,7 @@ from .repository import (
     export_entries,
     load_all_datasets,
     load_dataset,
+    resolve_dataset_path,
     search_entries,
     validate_datasets,
 )
@@ -173,27 +174,85 @@ def _cmd_rebuild_index(args: argparse.Namespace) -> int:
     return 0
 
 
-def _cmd_enrich(args: argparse.Namespace) -> int:
-    def _progress(idx: int, word: str, status: str) -> None:
-        print(f"[{idx}] {word}: {status}", flush=True)
+def _parse_limit(value: str | None) -> int | None:
+    if value is None:
+        return None
+    cleaned = value.strip().lower()
+    if cleaned in ("", "0", "all", "full"):
+        return None
+    try:
+        parsed = int(cleaned)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(
+            f"Invalid limit {value!r}: expected positive integer, 'full', or '0'"
+        ) from exc
+    if parsed < 0:
+        raise argparse.ArgumentTypeError("--limit must be >= 0 (use 'full' or '0' for unlimited)")
+    return parsed
 
-    stats = oxford_mod.enrich_dataset_file(
-        dataset=args.dataset,
-        base_dir=args.dir,
-        output_path=args.output,
-        limit=args.limit,
-        delay=args.delay,
-        resume=not args.no_resume,
-        on_progress=_progress,
-    )
+
+def _resolve_enrich_datasets(dataset_arg: str, base_dir: str) -> list[str]:
+    norm = dataset_arg.strip().lower()
+    if norm == "all":
+        candidates = [*SEMICOLON_DATASETS, "irregverbs"]
+    elif norm == "all_with_85k":
+        candidates = [*SEMICOLON_DATASETS, "irregverbs", WORDLIST_DATASET]
+    else:
+        return [dataset_arg]
+
+    present: list[str] = []
+    for ds in candidates:
+        try:
+            _, path = resolve_dataset_path(ds, base_dir=base_dir)
+        except FileNotFoundError:
+            continue
+        if path.exists():
+            present.append(ds)
+    return present
+
+
+def _cmd_enrich(args: argparse.Namespace) -> int:
+    targets = _resolve_enrich_datasets(args.dataset, args.dir)
+    if not targets:
+        print("No matching datasets found to enrich.")
+        return 1
+
+    totals = {"processed": 0, "enriched": 0, "not_found": 0, "errors": 0, "skipped_existing": 0}
+    interrupted = False
+
+    try:
+        for ds in targets:
+            if len(targets) > 1:
+                print(f"\n=== Enriching {ds} ===", flush=True)
+
+            def _progress(idx: int, word: str, status: str, ds_name: str = ds) -> None:
+                prefix = f"[{ds_name}:{idx}]" if len(targets) > 1 else f"[{idx}]"
+                print(f"{prefix} {word}: {status}", flush=True)
+
+            stats = oxford_mod.enrich_dataset_file(
+                dataset=ds,
+                base_dir=args.dir,
+                output_path=args.output if len(targets) == 1 else None,
+                limit=args.limit,
+                delay=args.delay,
+                resume=not args.no_resume,
+                on_progress=_progress,
+            )
+            for k in totals:
+                totals[k] += int(stats.get(k, 0))
+    except KeyboardInterrupt:
+        interrupted = True
+        print("\nInterrupted by user; saving progress and updating index...", flush=True)
+    finally:
+        with VocabIndex(base_dir=args.dir) as index:
+            index.ensure_fresh()
+
     print(
-        f"Enrich complete: processed={stats['processed']}, "
-        f"enriched={stats['enriched']}, not_found={stats['not_found']}, "
-        f"errors={stats.get('errors', 0)}, skipped_existing={stats['skipped_existing']}"
+        f"Enrich complete: processed={totals['processed']}, "
+        f"enriched={totals['enriched']}, not_found={totals['not_found']}, "
+        f"errors={totals['errors']}, skipped_existing={totals['skipped_existing']}"
     )
-    with VocabIndex(base_dir=args.dir) as index:
-        index.ensure_fresh()
-    return 0
+    return 130 if interrupted else 0
 
 
 def build_arg_parser() -> argparse.ArgumentParser:
@@ -279,9 +338,18 @@ def build_arg_parser() -> argparse.ArgumentParser:
         "enrich",
         help="Fetch full Oxford definitions & examples word-by-word into data/enriched/",
     )
-    p_enr.add_argument("--dataset", required=True, help="Dataset name or .txt file path")
-    p_enr.add_argument("-o", "--output", help="Output JSONL path (default: data/enriched/<dataset>.jsonl)")
-    p_enr.add_argument("--limit", type=int, default=None, help="Max new words to fetch in this run")
+    p_enr.add_argument(
+        "--dataset",
+        required=True,
+        help="Dataset name, 'all' (essential3000/ielts/toefl/toeic/irregverbs), 'all_with_85k', or .txt path",
+    )
+    p_enr.add_argument("-o", "--output", help="Output JSONL path (single dataset only)")
+    p_enr.add_argument(
+        "--limit",
+        type=_parse_limit,
+        default=None,
+        help="Max new words per dataset ('full' or '0' for unlimited)",
+    )
     p_enr.add_argument("--delay", type=float, default=0.25, help="Delay between requests (default: 0.25s)")
     p_enr.add_argument("--no-resume", action="store_true", help="Overwrite instead of resuming")
     p_enr.set_defaults(func=_cmd_enrich)
