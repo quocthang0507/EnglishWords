@@ -189,7 +189,7 @@ def _cmd_enrich(args: argparse.Namespace) -> int:
     print(
         f"Enrich complete: processed={stats['processed']}, "
         f"enriched={stats['enriched']}, not_found={stats['not_found']}, "
-        f"skipped_existing={stats['skipped_existing']}"
+        f"errors={stats.get('errors', 0)}, skipped_existing={stats['skipped_existing']}"
     )
     with VocabIndex(base_dir=args.dir) as index:
         index.ensure_fresh()

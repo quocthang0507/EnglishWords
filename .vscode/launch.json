@@ -1,11 +1,73 @@
 {
   "version": "0.2.0",
+  "inputs": [
+    {
+      "id": "enrichDataset",
+      "type": "pickString",
+      "description": "Chọn bộ từ vựng cần tải nghĩa & ví dụ từ Oxford",
+      "options": [
+        "essential3000",
+        "ielts",
+        "toefl",
+        "toeic",
+        "words_en"
+      ],
+      "default": "essential3000"
+    },
+    {
+      "id": "enrichLimit",
+      "type": "pickString",
+      "description": "Số lượng từ mới tối đa tải trong lượt chạy này (có hỗ trợ resume)",
+      "options": [
+        "10",
+        "20",
+        "50",
+        "100",
+        "500"
+      ],
+      "default": "20"
+    }
+  ],
   "configurations": [
     {
       "name": "Run EnglishWords GUI",
       "type": "debugpy",
       "request": "launch",
       "program": "${workspaceFolder}/scripts/run_gui.py",
+      "python": "${workspaceFolder}/.venv/bin/python",
+      "cwd": "${workspaceFolder}",
+      "env": {
+        "PYTHONPATH": "${workspaceFolder}/src"
+      },
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "CLI: Enrich Dataset from Oxford (Interactive)",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/scripts/run_cli.py",
+      "args": [
+        "enrich",
+        "--dataset",
+        "${input:enrichDataset}",
+        "--limit",
+        "${input:enrichLimit}",
+        "--delay",
+        "0.25"
+      ],
+      "python": "${workspaceFolder}/.venv/bin/python",
+      "cwd": "${workspaceFolder}",
+      "env": {
+        "PYTHONPATH": "${workspaceFolder}/src"
+      },
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "CLI: Rebuild SQLite FTS5 Index",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/scripts/run_cli.py",
+      "args": ["rebuild-index"],
       "python": "${workspaceFolder}/.venv/bin/python",
       "cwd": "${workspaceFolder}",
       "env": {
@@ -48,6 +110,7 @@
       "python": "${workspaceFolder}/.venv/bin/python",
       "cwd": "${workspaceFolder}",
       "env": {
+        "PYTHONDONTWRITEBYTECODE": "1",
         "PYTHONPATH": "${workspaceFolder}/src"
       },
       "console": "integratedTerminal"

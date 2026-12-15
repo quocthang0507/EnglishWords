@@ -4,16 +4,42 @@ from __future__ import annotations
 
 import argparse
 import re
+import ssl
 import sys
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from functools import lru_cache
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import Iterable, Sequence
 
 from .config import PHONETICS_DIR, resolve_data_file
+
+_SYSTEM_CA_CANDIDATES = (
+    "/etc/ssl/cert.pem",
+    "/etc/ssl/certs/ca-certificates.crt",
+    "/etc/pki/tls/certs/ca-bundle.crt",
+)
+
+
+@lru_cache(maxsize=1)
+def get_ssl_context() -> ssl.SSLContext:
+    """Return an SSLContext that works on macOS Python builds lacking default CA paths."""
+    defaults = ssl.get_default_verify_paths()
+    if defaults.cafile or defaults.capath:
+        return ssl.create_default_context()
+    try:
+        import certifi  # type: ignore[import-not-found]
+
+        return ssl.create_default_context(cafile=certifi.where())
+    except ImportError:
+        pass
+    for ca_path in _SYSTEM_CA_CANDIDATES:
+        if Path(ca_path).is_file():
+            return ssl.create_default_context(cafile=ca_path)
+    return ssl.create_default_context()
 
 OXFORD_BASE_URL = "https://www.oxfordlearnersdictionaries.com/definition/english/"
 DEFAULT_USER_AGENT = (
@@ -114,7 +140,9 @@ def get_oxford_audio_urls(word: str, timeout: float = 8.0) -> dict[str, str]:
         return {}
     req = urllib.request.Request(getAPI(word), headers={"User-Agent": DEFAULT_USER_AGENT})
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as response:
+        with urllib.request.urlopen(
+            req, timeout=timeout, context=get_ssl_context()
+        ) as response:
             content = response.read().decode("utf-8", errors="replace")
     except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError, OSError):
         return {}
@@ -128,7 +156,9 @@ def download_audio_file(url: str, dest: str | Path, timeout: float = 10.0) -> bo
     tmp_path = dest_path.with_suffix(dest_path.suffix + ".tmp")
     req = urllib.request.Request(url, headers={"User-Agent": DEFAULT_USER_AGENT})
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as response:
+        with urllib.request.urlopen(
+            req, timeout=timeout, context=get_ssl_context()
+        ) as response:
             data = response.read()
         if not data:
             return False
@@ -173,7 +203,9 @@ def getSource(url: str, timeout: float = 10.0) -> list[str]:
     """Fetch a dictionary page and return up to two extracted phonetics."""
     req = urllib.request.Request(url, headers={"User-Agent": DEFAULT_USER_AGENT})
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as response:
+        with urllib.request.urlopen(
+            req, timeout=timeout, context=get_ssl_context()
+        ) as response:
             content = response.read().decode("utf-8", errors="replace")
     except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError, OSError):
         return []

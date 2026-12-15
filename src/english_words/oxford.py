@@ -347,21 +347,42 @@ def extract_oxford_entry_from_html(
     }
 
 
-def fetch_oxford_entry(word: str, timeout: float = 10.0) -> dict[str, object] | None:
-    """Fetch an Oxford Learner's Dictionaries page and extract full entry details."""
+def fetch_oxford_entry_status(
+    word: str, timeout: float = 10.0
+) -> tuple[dict[str, object] | None, str]:
+    """Fetch an Oxford Learner's Dictionaries page and return `(data, status)`.
+
+    `status` is `"ok"`, `"not_found"`, or `"error: <reason>"`.
+    """
     cleaned = word.strip()
     if not cleaned:
-        return None
+        return None, "not_found"
     req = urllib.request.Request(
         phon_mod.getAPI(cleaned),
         headers={"User-Agent": phon_mod.DEFAULT_USER_AGENT},
     )
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as response:
+        with urllib.request.urlopen(
+            req, timeout=timeout, context=phon_mod.get_ssl_context()
+        ) as response:
             html = response.read().decode("utf-8", errors="replace")
-    except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError, OSError):
-        return None
-    return extract_oxford_entry_from_html(html, fallback_word=cleaned)
+    except urllib.error.HTTPError as exc:
+        if exc.code == 404:
+            return None, "not_found"
+        return None, f"error: HTTP {exc.code}"
+    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        return None, f"error: {type(exc).__name__}: {exc}"
+
+    parsed = extract_oxford_entry_from_html(html, fallback_word=cleaned)
+    if parsed is None:
+        return None, "not_found"
+    return parsed, "ok"
+
+
+def fetch_oxford_entry(word: str, timeout: float = 10.0) -> dict[str, object] | None:
+    """Fetch an Oxford Learner's Dictionaries page and extract full entry details."""
+    data, _status = fetch_oxford_entry_status(word, timeout=timeout)
+    return data
 
 
 def merge_oxford_data(entry: VocabEntry, oxford_data: dict[str, object]) -> VocabEntry:
@@ -410,7 +431,8 @@ def _load_existing_enriched_words(path: Path) -> set[str]:
             except json.JSONDecodeError:
                 continue
             w = str(rec.get("word") or "").strip().casefold()
-            if w:
+            has_content = bool(rec.get("senses") or rec.get("pos"))
+            if w and has_content:
                 seen.add(w)
     return seen
 
@@ -437,7 +459,13 @@ def enrich_dataset_file(
     existing_words = _load_existing_enriched_words(out) if resume else set()
     mode = "a" if (resume and out.exists()) else "w"
 
-    stats = {"processed": 0, "skipped_existing": 0, "enriched": 0, "not_found": 0}
+    stats = {
+        "processed": 0,
+        "skipped_existing": 0,
+        "enriched": 0,
+        "not_found": 0,
+        "errors": 0,
+    }
     fetched_this_run = 0
 
     with open(out, mode, encoding="utf-8") as f_out:
@@ -452,19 +480,22 @@ def enrich_dataset_file(
 
             stats["processed"] += 1
             fetched_this_run += 1
-            oxford_data = fetch_oxford_entry(entry.word, timeout=timeout)
-            if oxford_data is not None:
+            oxford_data, fetch_status = fetch_oxford_entry_status(
+                entry.word, timeout=timeout
+            )
+            if oxford_data is not None and fetch_status == "ok":
                 enriched = merge_oxford_data(entry, oxford_data)
                 stats["enriched"] += 1
                 status = f"ok ({len(enriched.senses)} senses)"
+                f_out.write(json.dumps(enriched.to_dict(), ensure_ascii=False) + "\n")
+                f_out.flush()
+                existing_words.add(key)
+            elif fetch_status.startswith("error:"):
+                stats["errors"] += 1
+                status = fetch_status
             else:
-                enriched = entry
                 stats["not_found"] += 1
                 status = "not_found"
-
-            f_out.write(json.dumps(enriched.to_dict(), ensure_ascii=False) + "\n")
-            f_out.flush()
-            existing_words.add(key)
 
             if on_progress is not None:
                 on_progress(stats["processed"], entry.word, status)

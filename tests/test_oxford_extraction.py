@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+import ssl
 import sys
 import tempfile
 import unittest
@@ -318,9 +319,13 @@ class TestOxfordFullEntryAndEnricher(unittest.TestCase):
                 encoding="utf-8",
             )
 
-            def fake_fetch(word: str, timeout: float = 10.0) -> dict[str, object] | None:
+            def fake_fetch_status(
+                word: str, timeout: float = 10.0
+            ) -> tuple[dict[str, object] | None, str]:
                 if word == "hello":
-                    return oxford.extract_oxford_entry_from_html(self.HELLO_HTML)
+                    return oxford.extract_oxford_entry_from_html(self.HELLO_HTML), "ok"
+                if word == "able":
+                    return None, "error: URLError: simulated network failure"
                 return {
                     "word": word,
                     "pos": "noun",
@@ -331,15 +336,21 @@ class TestOxfordFullEntryAndEnricher(unittest.TestCase):
                     "audio_us": "",
                     "inflections": "",
                     "senses": [{"num": 1, "cefr": "A2", "labels": "", "definition": "skill", "examples": ["ability to learn"]}],
-                }
+                }, "ok"
 
-            with mock.patch.object(oxford, "fetch_oxford_entry", side_effect=fake_fetch):
+            with mock.patch.object(oxford, "fetch_oxford_entry_status", side_effect=fake_fetch_status):
                 st1 = oxford.enrich_dataset_file("essential3000", base_dir=base, limit=1, delay=0)
-                self.assertEqual(st1, {"processed": 1, "skipped_existing": 0, "enriched": 1, "not_found": 0})
+                self.assertEqual(
+                    st1,
+                    {"processed": 1, "skipped_existing": 0, "enriched": 1, "not_found": 0, "errors": 0},
+                )
 
-                # Resume should skip 'hello' and fetch next 1 ('ability')
-                st2 = oxford.enrich_dataset_file("essential3000", base_dir=base, limit=1, delay=0, resume=True)
-                self.assertEqual(st2, {"processed": 1, "skipped_existing": 1, "enriched": 1, "not_found": 0})
+                # Resume should skip 'hello', enrich 'ability', and NOT save failed 'able'
+                st2 = oxford.enrich_dataset_file("essential3000", base_dir=base, limit=2, delay=0, resume=True)
+                self.assertEqual(
+                    st2,
+                    {"processed": 2, "skipped_existing": 1, "enriched": 1, "not_found": 0, "errors": 1},
+                )
 
             enriched_file = data_dir / "enriched" / "essential3000.jsonl"
             self.assertTrue(enriched_file.exists())
@@ -363,6 +374,10 @@ class TestOxfordFullEntryAndEnricher(unittest.TestCase):
                 found, total = index.search("attract somebody")
                 self.assertGreaterEqual(total, 1)
                 self.assertEqual(found[0].word, "hello")
+
+    def test_get_ssl_context_returns_ssl_context(self) -> None:
+        ctx = phonetics.get_ssl_context()
+        self.assertIsInstance(ctx, ssl.SSLContext)
 
 
 if __name__ == "__main__":
