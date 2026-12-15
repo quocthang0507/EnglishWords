@@ -8,16 +8,11 @@ from typing import Sequence
 
 import customtkinter as ctk
 
-from ..config import ALL_DATASETS, DATASET_DISPLAY_NAMES, PROJECT_ROOT
+from ..config import ALL_DATASETS, DATASET_DISPLAY_NAMES, PROJECT_ROOT, WORDLIST_DATASET
 from ..favorites import UserStateStore
+from ..index import VocabIndex
 from ..models import QuizQuestion, VocabEntry
 from ..quiz import generate_quiz_questions
-from ..repository import (
-    compute_stats,
-    find_related_entries,
-    load_all_datasets,
-    search_entries,
-)
 from ..speech import SpeechEngine
 from . import theme
 
@@ -28,7 +23,8 @@ SPEED_OPTIONS = {
     "Nhanh (1.25x)": 1.25,
 }
 DATASET_FILTER_OPTIONS: list[tuple[str, str]] = [
-    ("Tất cả bộ từ", "all"),
+    ("Tất cả (Anh–Việt)", "all_bilingual"),
+    ("Tất cả (+ 85k từ Anh)", "all"),
     ("Essential 3000", "essential3000"),
     ("IELTS", "ielts"),
     ("TOEFL", "toefl"),
@@ -36,6 +32,7 @@ DATASET_FILTER_OPTIONS: list[tuple[str, str]] = [
     ("Động từ BQT", "irregverbs"),
     ("Anh–Việt", "en-vi"),
     ("Việt–Anh", "vi-en"),
+    ("Kho 85k từ Anh", WORDLIST_DATASET),
 ]
 
 
@@ -65,14 +62,13 @@ class DictionaryApp(ctk.CTk):
         self._font = theme.font_family()
         self._mono = theme.mono_family()
 
-        self.entries: list[VocabEntry] = load_all_datasets(base_dir=self.base_dir)
-        self._entry_by_word: dict[str, VocabEntry] = {}
-        for entry in self.entries:
-            self._entry_by_word.setdefault(entry.word.casefold(), entry)
+        self.index = VocabIndex(base_dir=self.base_dir)
+        self.index.ensure_fresh()
+        self._total_indexed: int = self.index.total_count()
 
         self.current_view: str = "dictionary"
         self.filtered_entries: list[VocabEntry] = []
-        self.visible_limit: int = PAGE_SIZE
+        self.total_matches: int = 0
         self.selected_entry: VocabEntry | None = None
         self.selected_index: int = -1
         self._search_after_id: str | None = None
@@ -95,15 +91,10 @@ class DictionaryApp(ctk.CTk):
         self.refresh_results()
 
     def _pick_word_of_day(self) -> VocabEntry | None:
-        candidates = [
-            e
-            for e in self.entries
-            if e.dataset in ("essential3000", "ielts", "toefl", "toeic")
-            and e.phonetics
-        ]
-        if not candidates:
-            candidates = self.entries
-        return random.choice(candidates) if candidates else None
+        return self.index.random_entry(
+            datasets=("essential3000", "ielts", "toefl", "toeic"),
+            require_phonetics=True,
+        )
 
     def _build_layout(self) -> None:
         self.grid_columnconfigure(1, weight=1)
@@ -133,7 +124,7 @@ class DictionaryApp(ctk.CTk):
         ).pack(fill="x")
         ctk.CTkLabel(
             brand_box,
-            text=f"{len(self.entries):,} mục từ · Offline IPA",
+            text=f"{self._total_indexed:,} mục từ · SQLite FTS5",
             font=(self._font, 12),
             text_color=theme.TEXT_MUTED,
             anchor="w",
@@ -271,12 +262,12 @@ class DictionaryApp(ctk.CTk):
         )
         self.clear_btn.grid(row=0, column=1, padx=4, pady=8)
 
-        self.dataset_var = ctk.StringVar(value="Tất cả bộ từ")
+        self.dataset_var = ctk.StringVar(value="Tất cả (Anh–Việt)")
         self.dataset_menu = ctk.CTkOptionMenu(
             search_bar,
             values=[label for label, _ in DATASET_FILTER_OPTIONS],
             variable=self.dataset_var,
-            width=150,
+            width=175,
             height=34,
             font=(self._font, 13),
             command=lambda _: self.refresh_results(),
@@ -550,43 +541,52 @@ class DictionaryApp(ctk.CTk):
         for disp, code in DATASET_FILTER_OPTIONS:
             if disp == label:
                 return code
-        return "all"
+        return "all_bilingual"
+
+    def _search_page(self, offset: int = 0) -> tuple[list[VocabEntry], int]:
+        query = self.search_var.get().strip()
+        ds_code = self._selected_dataset_code()
+        exclude = (WORDLIST_DATASET,) if ds_code == "all_bilingual" else None
+        dataset_arg = None if ds_code in ("all", "all_bilingual") else ds_code
+        return self.index.search(
+            query=query,
+            dataset=dataset_arg,
+            exclude_datasets=exclude,
+            exact=self.exact_var.get(),
+            limit=PAGE_SIZE,
+            offset=offset,
+        )
 
     def refresh_results(self) -> None:
         self._search_after_id = None
         query = self.search_var.get().strip()
         ds_code = self._selected_dataset_code()
 
-        pool = (
-            self.entries
-            if ds_code == "all"
-            else [e for e in self.entries if e.dataset == ds_code]
-        )
+        page, total = self._search_page(offset=0)
+        self.total_matches = total
 
         if query:
-            self.visible_limit = PAGE_SIZE
-            self.filtered_entries = search_entries(
-                pool, query, exact=self.exact_var.get()
-            )
+            self.filtered_entries = page
             self.list_header_label.configure(text="Kết quả tìm kiếm")
         else:
-            self.visible_limit = PAGE_SIZE
-            if ds_code == "all" and self.user_state.history:
-                recent: list[VocabEntry] = []
-                seen: set[int] = set()
-                for w in self.user_state.history:
-                    found = self._entry_by_word.get(w.casefold())
-                    if found is not None and id(found) not in seen:
-                        recent.append(found)
-                        seen.add(id(found))
-                rest = [e for e in pool if id(e) not in seen]
+            if ds_code in ("all", "all_bilingual") and self.user_state.history:
+                by_word = self.index.get_by_words(self.user_state.history)
+                recent = [
+                    by_word[w.casefold()]
+                    for w in self.user_state.history
+                    if w.casefold() in by_word
+                ]
+                seen = {(e.word.casefold(), e.dataset, e.line_number) for e in recent}
+                rest = [
+                    e for e in page if (e.word.casefold(), e.dataset, e.line_number) not in seen
+                ]
                 self.filtered_entries = recent + rest
                 self.list_header_label.configure(text="Lịch sử tra cứu & Từ vựng")
             else:
-                self.filtered_entries = pool
+                self.filtered_entries = page
                 self.list_header_label.configure(text="Danh sách từ vựng")
 
-        self.result_count_label.configure(text=f"{len(self.filtered_entries):,} từ")
+        self.result_count_label.configure(text=f"{self.total_matches:,} từ")
         self._render_results_list()
         if self.selected_entry is None:
             self._render_detail_panel(None)
@@ -605,7 +605,7 @@ class DictionaryApp(ctk.CTk):
             ).pack(pady=30)
             return
 
-        to_show = self.filtered_entries[: self.visible_limit]
+        to_show = self.filtered_entries
         for idx, entry in enumerate(to_show):
             is_selected = entry == self.selected_entry
             row_bg = theme.BG_SELECTED if is_selected else theme.BG_CARD_ALT
@@ -660,8 +660,8 @@ class DictionaryApp(ctk.CTk):
                 widget.bind("<Button-1>", lambda _e, e=entry, i=idx: self.select_entry(e, i))
             self._row_buttons.append(row)
 
-        if len(self.filtered_entries) > self.visible_limit:
-            remaining = len(self.filtered_entries) - self.visible_limit
+        if self.total_matches > len(self.filtered_entries):
+            remaining = self.total_matches - len(self.filtered_entries)
             ctk.CTkButton(
                 self.results_scroll,
                 text=f"Hiển thị thêm (+{min(PAGE_SIZE, remaining)} / còn {remaining:,})",
@@ -674,13 +674,15 @@ class DictionaryApp(ctk.CTk):
             ).grid(row=len(to_show), column=0, sticky="ew", padx=6, pady=8)
 
     def _load_more_results(self) -> None:
-        self.visible_limit += PAGE_SIZE
+        next_page, total = self._search_page(offset=len(self.filtered_entries))
+        self.total_matches = total
+        self.filtered_entries.extend(next_page)
         self._render_results_list()
 
     def _move_selection(self, delta: int) -> None:
         if self.current_view != "dictionary" or not self.filtered_entries:
             return
-        max_idx = min(len(self.filtered_entries), self.visible_limit) - 1
+        max_idx = len(self.filtered_entries) - 1
         if max_idx < 0:
             return
         next_idx = 0 if self.selected_index < 0 else max(0, min(max_idx, self.selected_index + delta))
@@ -1060,8 +1062,8 @@ class DictionaryApp(ctk.CTk):
         ).pack(fill="x", padx=16, pady=(0, 16))
 
         # Related meanings across other datasets
-        related = find_related_entries(
-            self.entries, entry.word, exclude_dataset=entry.dataset
+        related = self.index.find_related(
+            entry.word, exclude_dataset=entry.dataset, limit=8
         )
         if related:
             ctk.CTkLabel(
@@ -1135,8 +1137,9 @@ class DictionaryApp(ctk.CTk):
             ).pack(pady=40)
             return
 
+        fav_map = self.index.get_by_words(fav_words)
         for idx, word in enumerate(fav_words):
-            entry = self._entry_by_word.get(word.casefold())
+            entry = fav_map.get(word.casefold())
             row = ctk.CTkFrame(
                 self.favorites_scroll,
                 fg_color=theme.BG_CARD_ALT,
@@ -1238,15 +1241,11 @@ class DictionaryApp(ctk.CTk):
     def _resolve_quiz_pool(self) -> list[VocabEntry]:
         label = self.quiz_ds_var.get()
         if label == "⭐ Yêu thích":
-            return [
-                self._entry_by_word[w.casefold()]
-                for w in self.user_state.favorites
-                if w.casefold() in self._entry_by_word
-            ]
+            return self.index.sample_entries(words=self.user_state.favorites, limit=200)
         for disp, code in DATASET_FILTER_OPTIONS:
             if disp == label:
-                return [e for e in self.entries if e.dataset == code]
-        return self.entries
+                return self.index.sample_entries(dataset=code, limit=300)
+        return self.index.sample_entries(limit=300)
 
     def _render_quiz_idle(self) -> None:
         for child in self.quiz_stage.winfo_children():
@@ -1559,15 +1558,12 @@ class DictionaryApp(ctk.CTk):
         for child in self.stats_scroll.winfo_children():
             child.destroy()
 
-        by_dataset: dict[str, list[VocabEntry]] = {ds: [] for ds in ALL_DATASETS}
-        for e in self.entries:
-            by_dataset.setdefault(e.dataset, []).append(e)
-
-        total_words = len(self.entries)
-        total_ipa = sum(1 for e in self.entries if e.phonetics_uk or e.phonetics_us)
+        stat_rows = self.index.stats()
+        total_words = sum(int(r["total"]) for r in stat_rows)
+        total_ipa = sum(int(r["with_phonetics"]) for r in stat_rows)
         kpis = [
             ("Tổng mục từ", f"{total_words:,}"),
-            ("Bộ dữ liệu", f"{sum(1 for v in by_dataset.values() if v)}"),
+            ("Bộ dữ liệu", f"{len(stat_rows)}"),
             ("Có phiên âm IPA", f"{total_ipa:,}"),
             ("Từ yêu thích", f"{len(self.user_state.favorites):,}"),
         ]
@@ -1595,11 +1591,8 @@ class DictionaryApp(ctk.CTk):
                 anchor="w",
             ).pack(fill="x", padx=16, pady=(0, 12))
 
-        for row_idx, ds in enumerate(ALL_DATASETS):
-            ds_entries = by_dataset.get(ds, [])
-            if not ds_entries:
-                continue
-            st = compute_stats(ds_entries, ds)
+        for row_idx, st in enumerate(stat_rows):
+            ds = str(st["dataset"])
             card = ctk.CTkFrame(
                 self.stats_scroll,
                 fg_color=theme.BG_CARD_ALT,
@@ -1634,6 +1627,7 @@ class DictionaryApp(ctk.CTk):
 
     def destroy(self) -> None:
         self.speech.stop()
+        self.index.close()
         super().destroy()
 
 

@@ -21,6 +21,7 @@ EnglishWords/
 │   ├── quiz.py               # Sinh câu hỏi và luyện tập từ vựng
 │   ├── speech.py             # Phát âm offline (macOS `say`, Linux `espeak`, fallback `pyttsx3`)
 │   ├── favorites.py          # Lưu từ yêu thích, lịch sử tra cứu, theme & tốc độ đọc
+│   ├── index.py              # Chỉ mục SQLite + FTS5 (unicode61 + trigram) & phân trang
 │   ├── cli.py                # Giao diện CLI thống nhất
 │   └── gui/                  # Ứng dụng Desktop GUI (CustomTkinter)
 ├── scripts/
@@ -50,7 +51,7 @@ pip install -r requirements.txt
 ```
 
 **Tính năng nổi bật của GUI:**
-- **Tra từ tức thì**: Tìm kiếm trực tiếp theo từ tiếng Anh hoặc nghĩa tiếng Việt (có lọc theo bộ từ và khớp chính xác), gợi ý từ mỗi ngày, lịch sử tra cứu và đối chiếu nghĩa ở các bộ từ khác.
+- **Tra từ tức thì (SQLite FTS5 + B-Tree)**: Đọc stream từng dòng và đánh chỉ mục xuống đĩa (`data/.vocab_index.db`) thay vì nạp toàn bộ vào RAM — tra cứu mượt mà trên >93.000 mục từ (bao gồm cả 85.289 từ trong `wordsEnNew.txt`), hỗ trợ tìm tiếng Việt không dấu (vd: `"hop dong"` → `"hợp đồng"`) và phân trang 100 từ/lượt.
 - **Phát âm chuẩn UK / US (Oxford + Offline TTS)**: Ưu tiên phát âm thu âm chuẩn UK/US từ Oxford Learner's Dictionaries (tự động lưu cache vào `~/.english_words_audio_cache` để nghe lại offline), tự động chuyển sang giọng hệ thống (`Daniel` UK, `Samantha` US, `Linh` Việt trên macOS hoặc `espeak`/`pyttsx3`) khi ngoại tuyến hoặc với cụm từ dài. Có nút bật/tắt **Giọng chuẩn Oxford** và chỉnh tốc độ đọc (`0.75x`, `1.0x`, `1.25x`).
 - **Yêu thích & Luyện tập**: Lưu từ vựng yêu thích, ôn tập theo chế độ **Trắc nghiệm** hoặc **Flashcard** (hỗ trợ cả 2 chiều Anh → Việt / Việt → Anh).
 - **Giao diện Dark / Light / System**: Phím tắt `⌘K`/`Ctrl+K` (tìm nhanh), `↑`/`↓` (chọn từ), `Enter` (phát âm), `⌘S`/`Ctrl+S` (lưu từ).
@@ -58,8 +59,12 @@ pip install -r requirements.txt
 ## Công cụ dòng lệnh (CLI)
 
 ```bash
-# Tra cứu từ hoặc nghĩa tiếng Việt
+# Tra cứu từ hoặc nghĩa tiếng Việt (hỗ trợ tiếng Việt không dấu)
 .venv/bin/python vocab_tool.py search "accommodate"
+.venv/bin/python vocab_tool.py search "hop dong" --dataset toeic
+
+# Xây dựng lại chỉ mục SQLite FTS5
+.venv/bin/python vocab_tool.py rebuild-index
 
 # Thống kê bộ dữ liệu
 .venv/bin/python vocab_tool.py stats

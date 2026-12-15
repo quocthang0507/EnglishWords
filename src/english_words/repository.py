@@ -8,7 +8,7 @@ import re
 from collections import Counter
 from dataclasses import asdict
 from pathlib import Path
-from typing import Iterable, Sequence
+from typing import Iterable, Iterator, Sequence
 
 from . import phonetics as phon_mod
 from .config import (
@@ -16,6 +16,7 @@ from .config import (
     PROJECT_ROOT,
     SEMICOLON_DATASETS,
     TAB_DATASETS,
+    WORDLIST_DATASET,
     resolve_data_file,
 )
 from .models import ValidationIssue, ValidationReport, VocabEntry
@@ -62,6 +63,10 @@ def resolve_dataset_path(
         found = resolve_data_file(f"{norm}.txt", base_dir=base_dir)
         return norm, found if found is not None else (Path(base_dir) / f"{norm}.txt")
 
+    if norm in (WORDLIST_DATASET, "wordsennew"):
+        found = resolve_data_file("wordsEnNew.txt", base_dir=base_dir)
+        return WORDLIST_DATASET, found if found is not None else (Path(base_dir) / "wordsEnNew.txt")
+
     raise FileNotFoundError(f"Unknown dataset: {dataset}")
 
 
@@ -76,11 +81,10 @@ def _parse_head_and_phonetics(head: str) -> tuple[str, str, str]:
     return word, uk, us
 
 
-def parse_semicolon_file(path: str | Path, dataset_name: str = "") -> list[VocabEntry]:
-    """Parse semicolon-delimited vocabulary files (raw or `new_*` with phonetics)."""
+def iter_semicolon_file(path: str | Path, dataset_name: str = "") -> Iterator[VocabEntry]:
+    """Stream semicolon-delimited vocabulary entries line-by-line."""
     file_path = Path(path)
     name = dataset_name or file_path.stem.removeprefix("new_")
-    entries: list[VocabEntry] = []
     current_category = ""
 
     with open(file_path, encoding="utf-8-sig") as f:
@@ -98,25 +102,26 @@ def parse_semicolon_file(path: str | Path, dataset_name: str = "") -> list[Vocab
                 continue
 
             word, uk, us = _parse_head_and_phonetics(head)
-            entries.append(
-                VocabEntry(
-                    word=word,
-                    phonetics_uk=uk,
-                    phonetics_us=us,
-                    meaning=meaning.strip(),
-                    dataset=name,
-                    category=current_category,
-                    line_number=idx,
-                )
+            yield VocabEntry(
+                word=word,
+                phonetics_uk=uk,
+                phonetics_us=us,
+                meaning=meaning.strip(),
+                dataset=name,
+                category=current_category,
+                line_number=idx,
             )
-    return entries
 
 
-def parse_irregverbs_file(
+def parse_semicolon_file(path: str | Path, dataset_name: str = "") -> list[VocabEntry]:
+    """Parse semicolon-delimited vocabulary files (raw or `new_*` with phonetics)."""
+    return list(iter_semicolon_file(path, dataset_name=dataset_name))
+
+
+def iter_irregverbs_file(
     path: str | Path, dataset_name: str = "irregverbs"
-) -> list[VocabEntry]:
-    """Parse `irregverbs.txt` (`base \\t past \\t pp ; meaning`)."""
-    entries: list[VocabEntry] = []
+) -> Iterator[VocabEntry]:
+    """Stream `irregverbs.txt` (`base \\t past \\t pp ; meaning`) line-by-line."""
     with open(path, encoding="utf-8-sig") as f:
         for idx, raw_line in enumerate(f, 1):
             stripped = raw_line.strip()
@@ -128,21 +133,24 @@ def parse_irregverbs_file(
             forms = [p.strip() for p in forms_part.split("\t") if p.strip()]
             if not forms:
                 continue
-            entries.append(
-                VocabEntry(
-                    word=forms[0],
-                    meaning=meaning.strip(),
-                    dataset=dataset_name,
-                    extra=" | ".join(forms[1:]),
-                    line_number=idx,
-                )
+            yield VocabEntry(
+                word=forms[0],
+                meaning=meaning.strip(),
+                dataset=dataset_name,
+                extra=" | ".join(forms[1:]),
+                line_number=idx,
             )
-    return entries
 
 
-def parse_tab_file(path: str | Path, dataset_name: str) -> list[VocabEntry]:
-    """Parse tab-delimited bilingual dictionary files (`en-vi.txt`, `vi-en.txt`)."""
-    entries: list[VocabEntry] = []
+def parse_irregverbs_file(
+    path: str | Path, dataset_name: str = "irregverbs"
+) -> list[VocabEntry]:
+    """Parse `irregverbs.txt` (`base \\t past \\t pp ; meaning`)."""
+    return list(iter_irregverbs_file(path, dataset_name=dataset_name))
+
+
+def iter_tab_file(path: str | Path, dataset_name: str) -> Iterator[VocabEntry]:
+    """Stream tab-delimited bilingual dictionary entries line-by-line."""
     with open(path, encoding="utf-8-sig") as f:
         for idx, raw_line in enumerate(f, 1):
             stripped = raw_line.strip()
@@ -154,16 +162,53 @@ def parse_tab_file(path: str | Path, dataset_name: str) -> list[VocabEntry]:
             word = re.sub(r"\s+", " ", cols[0]).strip()
             meaning = re.sub(r"\s+", " ", cols[1]).strip()
             category = cols[2].strip() if len(cols) > 2 else ""
-            entries.append(
-                VocabEntry(
-                    word=word,
-                    meaning=meaning,
-                    dataset=dataset_name,
-                    category=category,
-                    line_number=idx,
-                )
+            yield VocabEntry(
+                word=word,
+                meaning=meaning,
+                dataset=dataset_name,
+                category=category,
+                line_number=idx,
             )
-    return entries
+
+
+def parse_tab_file(path: str | Path, dataset_name: str) -> list[VocabEntry]:
+    """Parse tab-delimited bilingual dictionary files (`en-vi.txt`, `vi-en.txt`)."""
+    return list(iter_tab_file(path, dataset_name=dataset_name))
+
+
+def iter_wordlist_file(
+    path: str | Path, dataset_name: str = WORDLIST_DATASET
+) -> Iterator[VocabEntry]:
+    """Stream plain one-word-per-line English wordlist (`wordsEnNew.txt`)."""
+    with open(path, encoding="utf-8-sig") as f:
+        for idx, raw_line in enumerate(f, 1):
+            word = raw_line.strip()
+            if not word or word.startswith("#"):
+                continue
+            yield VocabEntry(
+                word=word,
+                meaning="Từ tiếng Anh (Wordlist 85k)",
+                dataset=dataset_name,
+                line_number=idx,
+            )
+
+
+def iter_dataset(
+    dataset: str,
+    base_dir: str | Path = PROJECT_ROOT,
+    raw: bool = False,
+) -> Iterator[VocabEntry]:
+    """Stream a single dataset as `VocabEntry` items without loading all into RAM."""
+    name, path = resolve_dataset_path(dataset, base_dir=base_dir, raw=raw)
+    if not path.exists():
+        raise FileNotFoundError(f"Dataset file not found: {path}")
+    if name == "irregverbs":
+        return iter_irregverbs_file(path, dataset_name=name)
+    if name in TAB_DATASETS:
+        return iter_tab_file(path, dataset_name=name)
+    if name == WORDLIST_DATASET:
+        return iter_wordlist_file(path, dataset_name=name)
+    return iter_semicolon_file(path, dataset_name=name)
 
 
 def load_dataset(
@@ -172,14 +217,7 @@ def load_dataset(
     raw: bool = False,
 ) -> list[VocabEntry]:
     """Load a single dataset into a list of `VocabEntry` objects."""
-    name, path = resolve_dataset_path(dataset, base_dir=base_dir, raw=raw)
-    if not path.exists():
-        raise FileNotFoundError(f"Dataset file not found: {path}")
-    if name == "irregverbs":
-        return parse_irregverbs_file(path, dataset_name=name)
-    if name in TAB_DATASETS:
-        return parse_tab_file(path, dataset_name=name)
-    return parse_semicolon_file(path, dataset_name=name)
+    return list(iter_dataset(dataset, base_dir=base_dir, raw=raw))
 
 
 def load_all_datasets(

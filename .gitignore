@@ -9,3 +9,6 @@ dist/
 build/
 *.egg-info/
 .user_state.json
+*.db
+*.db-wal
+*.db-shm

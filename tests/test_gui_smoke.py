@@ -42,14 +42,18 @@ class TestGuiSmoke(unittest.TestCase):
                 app.update_idletasks()
                 self.assertTrue(callable(app.state))
                 self.assertIsInstance(app.state(), str)
-                self.assertGreater(len(app.entries), 5000)
+                self.assertGreater(app.index.total_count(), 90000)
 
-                # Search & select
+                # Search (English + accent-insensitive Vietnamese) & select
                 app.search_var.set("accommodate")
                 app.refresh_results()
                 self.assertGreaterEqual(len(app.filtered_entries), 1)
                 app.select_entry(app.filtered_entries[0], 0)
                 self.assertEqual(app.selected_entry.word, "accommodate")
+
+                app.search_var.set("hop dong")
+                app.refresh_results()
+                self.assertGreaterEqual(app.total_matches, 1)
 
                 # Toggle favorite & speak UK/US + Oxford toggle
                 app._toggle_current_favorite()

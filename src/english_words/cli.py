@@ -5,11 +5,13 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import time
 from collections import Counter
 from typing import Sequence
 
 from . import phonetics as phon_mod
-from .config import ALL_DATASETS, PROJECT_ROOT
+from .config import ALL_DATASETS, PROJECT_ROOT, WORDLIST_DATASET
+from .index import VocabIndex
 from .quiz import run_quiz
 from .repository import (
     backfill_phonetics,
@@ -23,15 +25,31 @@ from .repository import (
 
 
 def _cmd_search(args: argparse.Namespace) -> int:
-    datasets = [args.dataset] if args.dataset and args.dataset != "all" else None
-    entries = load_all_datasets(base_dir=args.dir, datasets=datasets, raw=args.raw)
-    matches = search_entries(
-        entries,
-        args.query,
-        exact=args.exact,
-        regex=args.regex,
-        limit=args.limit,
-    )
+    if args.regex or args.raw:
+        datasets = [args.dataset] if args.dataset and args.dataset != "all" else None
+        entries = load_all_datasets(base_dir=args.dir, datasets=datasets, raw=args.raw)
+        matches = search_entries(
+            entries,
+            args.query,
+            exact=args.exact,
+            regex=args.regex,
+            limit=args.limit,
+        )
+        total = len(matches)
+    else:
+        with VocabIndex(base_dir=args.dir) as index:
+            index.ensure_fresh()
+            ds_arg = None if args.dataset in ("all", "all_bilingual") else args.dataset
+            exclude = (WORDLIST_DATASET,) if args.dataset == "all" else None
+            matches, total = index.search(
+                query=args.query,
+                dataset=ds_arg,
+                exclude_datasets=exclude,
+                exact=args.exact,
+                limit=args.limit,
+                offset=0,
+            )
+
     if not matches:
         print("No matching entries found.")
         return 0
@@ -41,7 +59,7 @@ def _cmd_search(args: argparse.Namespace) -> int:
         extra = f" [{entry.extra}]" if entry.extra else ""
         cat = f" ({entry.category})" if entry.category else ""
         print(f"[{entry.dataset}]{cat} {entry.word}{phon}{extra} ; {entry.meaning}")
-    print(f"\nFound {len(matches)} result(s).")
+    print(f"\nShowing {len(matches)} of {total:,} result(s).")
     return 0
 
 
@@ -140,6 +158,20 @@ def _cmd_phonetics(args: argparse.Namespace) -> int:
     return phon_mod.main(args.phonetics_args)
 
 
+def _cmd_rebuild_index(args: argparse.Namespace) -> int:
+    t0 = time.perf_counter()
+    with VocabIndex(base_dir=args.dir) as index:
+        rebuilt = index.ensure_fresh(force=True)
+        total = index.total_count()
+        db_path = index.db_path
+    elapsed = time.perf_counter() - t0
+    print(
+        f"Index rebuilt in {elapsed:.2f}s: {total:,} entries across "
+        f"{len(rebuilt)} dataset(s) -> {db_path}"
+    )
+    return 0
+
+
 def build_arg_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="Vocabulary CLI & GUI tool for EnglishWords datasets."
@@ -212,6 +244,12 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p_ph = sub.add_parser("phonetics", help="Run IPA phonetics fetcher")
     p_ph.add_argument("phonetics_args", nargs=argparse.REMAINDER)
     p_ph.set_defaults(func=_cmd_phonetics)
+
+    p_idx = sub.add_parser(
+        "rebuild-index",
+        help="Rebuild the disk-backed SQLite FTS5 search index",
+    )
+    p_idx.set_defaults(func=_cmd_rebuild_index)
 
     return parser
 

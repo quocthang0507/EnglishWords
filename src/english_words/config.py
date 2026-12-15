@@ -12,6 +12,8 @@ DEFAULT_USER_STATE_PATH = Path.home() / ".english_words_state.json"
 
 SEMICOLON_DATASETS = ("essential3000", "ielts", "toefl", "toeic")
 TAB_DATASETS = ("en-vi", "vi-en")
+WORDLIST_DATASET = "words_en"
+DEFAULT_INDEX_DB_NAME = ".vocab_index.db"
 ALL_DATASETS = (*SEMICOLON_DATASETS, "irregverbs", *TAB_DATASETS)
 
 DATASET_DISPLAY_NAMES = {
@@ -22,6 +24,7 @@ DATASET_DISPLAY_NAMES = {
     "irregverbs": "Động từ BQT",
     "en-vi": "Anh–Việt",
     "vi-en": "Việt–Anh",
+    "words_en": "Kho 85k từ Anh",
 }
 
 
