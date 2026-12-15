@@ -6,10 +6,10 @@ above; trên, hơn, ở trên
 accept; nhận, chấp nhận, chấp thuận
 accident; sự rủi ro, tai nạn, tai biến
 according; theo, y theo
-account;  sổ sách, kế toán
+account; sổ sách, kế toán
 accurate; đúng đắn, chính xác, xác đáng
 acre; cánh đồng, đồng cỏ
-across;  qua, ngang, ngang qua
+across; qua, ngang, ngang qua
 act; hành động,  cử chỉ, hành vi
 action; hành động, hành vi
 active; tích cực, hoạt động
@@ -36,7 +36,7 @@ ahead; trước, về phía trước, ở thẳng phía trước
 aid; sự giúp đỡ, sự cứu giúp, sự viện trợ
 air; không khí, bầu không khí
 airplane; máy bay, tàu bay
-alike;  giống nhau, như nhau, đều nhau
+alike; giống nhau, như nhau, đều nhau
 alive; sống, còn sống, đang sống
 all; tất cả, hết thảy, toàn bộ
 allow; cho phép, thừa nhận, công nhận 
@@ -47,8 +47,8 @@ aloud; đọc lớn tiếng
 alphabet; bảng chữ cái, hệ thống chữ cái
 already; đã, rồi, đã... rồi
 also; cũng, cũng vậy
-although;  dẫu cho, mặc dù
-America;  Châu Mỹ
+although; dẫu cho, mặc dù
+America; Châu Mỹ
 among; giữa, ở giữa, trong số 
 amount; lượng, số lượng
 an; một, một (nào đó)
@@ -60,7 +60,7 @@ animal; động vật, thú vật
 announced; được công bố, thông báo rộng rãi
 another; khác
 answer; trả lời, đáp lại, câu trả lời 
-ant;  con kiến
+ant; con kiến
 any; bất cứ vật gì, bất cứ ai (ý khẳng định)
 anybody; bất kỳ ai, bất cứ ai
 anyone; bất cứ người nào, bất cứ ai
@@ -90,7 +90,7 @@ aside; về một bên, sang một bên
 ask; hỏi 
 asleep; ngủ, đang ngủ
 at; ở tại (chỉ vị trí, khoảng cách), vào lúc (chỉ thời gian)
-Atlantic;  (thuộc) Đại Tây Dương
+Atlantic; (thuộc) Đại Tây Dương
 atmosphere; khí quyển, không khí 
 atom; nguyên tử
 atomic; (thuộc) nguyên tử
@@ -124,7 +124,7 @@ bare; trần, trần truồng, trống không
 bark; tiếng sủa 
 barn; kho thóc
 base; cơ sở, nền tảng, chỗ dựa, điểm tựa 
-baseball;  bóng chày
+baseball; bóng chày
 basic; cơ bản, cơ sở
 basis; nền tảng, cơ sở
 basket; cái rổ, cái giỏ, cái thúng
@@ -136,11 +136,11 @@ bean; đậu
 bear; chịu, chịu đựng
 beat; đánh đập, nện, đấm
 beautiful; đẹp, hay
-beauty;  vẻ đẹp, sắc đẹp, nhan sắc
+beauty; vẻ đẹp, sắc đẹp, nhan sắc
 because; vì, bởi vì
 become; trở nên, trở thành
 becoming; thích hợp, thích nghi 
-bee;  con ong
+bee; con ong
 been; thì, là
 before; trước, đằng trước, trước đây
 beginning; phần đầu, lúc bắt đầu, lúc khởi đầu
@@ -156,7 +156,7 @@ belt; dây lưng, thắt lưng
 ben; đỉnh núi
 bend; bẻ cong 
 beneath; Ở dưới, thấp kém
-bent;  xu hướng, khuynh hướng
+bent; xu hướng, khuynh hướng
 beside; bên, bên cạnh
 best; tốt nhất, hay nhất, đẹp nhất, giỏi nhất
 bet; đánh cuộc, đánh cá
@@ -202,7 +202,7 @@ bread; bánh mì
 break; làm gãy, bẻ gãy, làm đứt
 breakfast; bữa ăn sáng, bữa điểm tâm
 breath; hơi thở, hơi
-breathe;  hít, thở
+breathe; hít, thở
 breathing; sự thở, sự hô hấp
 breeze; gió nhẹ
 brick; gạch
@@ -236,7 +236,7 @@ cake; bánh ngọt
 call; gọi, kêu gọi, gọi là
 calm; bình tĩnh, điềm tĩnh
 came; đến, tới, đi đến
-camera;  máy ảnh
+camera; máy ảnh
 can; có thể, có khả năng
 canal; kênh, sông đào
 cannot; không thể 
@@ -259,7 +259,7 @@ cattle; thú nuôi, gia súc
 cause; nguyên nhân, nguyên do, căn nguyên
 cave; hang động
 cell; phòng nhỏ
-cent;  đồng xu
+cent; đồng xu
 center; trung tâm, điểm giữa 
 central; ở giữa, ở trung tâm
 century; trăm năm, thế kỷ
@@ -293,7 +293,7 @@ Christmas; Lễ Nô-en
 church; nhà thờ
 circle; đường tròn, hình tròn
 circus; rạp xiếc, gánh xiếc 
-citizen;  người dân thành thị
+citizen; người dân thành thị
 city; thành phố, thành thị, đô thị
 class; lớp học 
 classroom; lớp học
@@ -314,7 +314,7 @@ cloud; mây, đám mây
 club; hội, câu lạc bộ
 coach; người kèm học, thầy dạy tư (luyện thi...)
 coal; than đá
-coast;  bờ biển
+coast; bờ biển
 coat; áo choàng, áo khoát
 coffee; cà phê
 cold; lạnh, lạnh lẽo, nguội
@@ -339,7 +339,7 @@ completely; hoàn toàn, đầy đủ, trọn vẹn
 complex; phức tạp, rắc rối
 composed; bình tĩnh, điềm tĩnh
 composition; cấu tạo, thành phần
-compound;  phức, phức hợp, đa hợp
+compound; phức, phức hợp, đa hợp
 concerned; lo lắng, lo âu, quan tâm
 condition; điều kiện
 congress; đại hội, hội nghị
@@ -349,7 +349,7 @@ consist; bao gồm, gồm có
 consonant; (ngôn ngữ học) phụ âm
 constantly; luôn luôn, liên miên
 construction; sự xây dựng
-contain;  chứa đựng, bao hàm
+contain; chứa đựng, bao hàm
 continent; lục địa, đại lục
 continued; liên tục
 contrast; sự tương phản, sự trái ngược
@@ -358,7 +358,7 @@ conversation; cuộc nói chuyện, cuộc chuyện trò
 cook; người nấu ăn, người làm bếp
 cookies; bánh quy 
 cool; mát mẻ, mát, hơi lạnh
-copper;  cảnh sát, mật thám, cớm
+copper; cảnh sát, mật thám, cớm
 copy; bản sao, bản chép lại
 corn; ngô
 corner; góc (tường, nhà, phố...)
@@ -375,9 +375,9 @@ course; tiến trình, dòng, quá trình diễn biến
 court; ve vãn, tán tỉnh, tỏ tình
 cover; che, phủ, bao phủ
 cow; bò cái 
-cowboy;  cao bồi
+cowboy; cao bồi
 crack; làm nứt, làm rạn, làm vỡ
-cream;  kem
+cream; kem
 create; tạo, tạo nên, tạo ra
 creature; sinh vật, loài vật
 crew; ban nhóm, đội
@@ -391,7 +391,7 @@ current; hiện hành, đang lưu hành
 curve; đường cong, đường vòng, chỗ quanh co
 custom; phong tục, tục lệ
 cut; cắt, chặt, chém 
-dad;  ba, cha, bố
+dad; ba, cha, bố
 daily; hằng ngày
 damage; làm hư hại, làm hỏng
 dance; sự nhảy múa, sự khiêu vũ
@@ -414,11 +414,11 @@ deeply; sâu xa, sâu sắc
 deer; hươu, nai
 definition; sự định nghĩa, lời định nghĩa
 degree; bằng cấp
-depend;  phụ thuộc, tuỳ thuộc
+depend; phụ thuộc, tuỳ thuộc
 depth; chiều sâu, bề sâu, độ sâu
 describe; diễn tả, mô tả, miêu tả
-desert;  sa mạc
-design;  thiết kế
+desert; sa mạc
+design; thiết kế
 desk; bàn học sinh, bàn viết, bàn làm việc
 detail; chi tiết, tiểu tiết
 determine; định, xác định, định rõ
@@ -455,10 +455,10 @@ division; sự chia, sự phân chia
 do; làm, thực hiện
 doctor; bác sĩ y khoa
 dog; con chó
-doing;  việc làm, hành động, hành vi
+doing; việc làm, hành động, hành vi
 doll; con búp bê
 dollar; đồng đô la ( Mỹ)
-donkey;  con lừa
+donkey; con lừa
 door; cửa,cánh cửa ra vào (nhà, xe ô tô...)
 dot; chấm nhỏ, điểm
 double; đôi, hai, gâp đôi
@@ -483,7 +483,7 @@ during; trong lúc, trong thời gian
 dust; bụi
 duty; bổn phận, nhiệm vụ, trách nhiệm
 each; mỗi người, mỗi vật, mỗi cái
-eager;  háo hức, hăm hở, thiết tha
+eager; háo hức, hăm hở, thiết tha
 ear; tai 
 earlier; sớm hơn
 early; sớm, ban đầu, đầu mùa
@@ -508,7 +508,7 @@ element; yếu tố
 elephant; con voi
 eleven; mười một
 else; khác, nữa, nếu không 
-empty;  trống, rỗng, trống không
+empty; trống, rỗng, trống không
 end; kết thúc, chấm dứt, đoạn cuối 
 enemy; kẻ thù, kẻ địch, địch thủ
 energy; năng lượng 
@@ -621,7 +621,7 @@ fish; cá, đánh cá
 five; số năm 
 fix; sửa chữa
 flag; lá cờ 
-flame;  ngọn lửa
+flame; ngọn lửa
 flat; mặt phẳng, bằng phẳng 
 flight; sự bay, chuyến bay
 floating; nổi
@@ -650,8 +650,8 @@ forty; bốn mươi
 forward; ở trước, phía trước
 fought; đấu tranh, chiến đấu, đánh nhau
 four; số bốn
-fourth;  thứ tư, thứ bốn
-fox;  con cáo
+fourth; thứ tư, thứ bốn
+fox; con cáo
 frame; dàn xếp, bố trí, bố cục
 Frank; ngay thật, thẳng thắn, bộc trực
 free; tự do
@@ -661,7 +661,7 @@ frequently; thường xuyên
 fresh; trong sạch, tươi mát
 friend; bạn
 friendly; thân mật, thân thiết, thân thiện
-frighten;  làm hoảng sợ, làm sợ
+frighten; làm hoảng sợ, làm sợ
 frog; con ếch
 from; từ (đâu), tách khỏi, dựa vào
 front; đằng trước, phía trước, trước mặt 
@@ -826,7 +826,7 @@ Indian; người ấn Độ
 indicate; chỉ, cho biết, biểu lộ, biểu thị
 individual; riêng, riêng lẻ, cá nhân
 industrial; (thuộc) công nghiệp
-industry;  công nghiệp, kỹ nghệ
+industry; công nghiệp, kỹ nghệ
 influence; ảnh hưởng, tác dụng
 information; thông tin 
 inside; mặt trong, phía trong, bên trong 
@@ -850,7 +850,7 @@ itself; bản thân cái đó, bản thân điều đó, bản thân con vật �
 January; Tháng giêng 
 Japan; Nhật Bản 
 Japanese; người Nhật bản, tiếng Nhật Bản 
-jar;  vại, lọ, bình
+jar; vại, lọ, bình
 jet; đen nhánh, đen hạt huyền
 job; việc, công việc
 join; kết hợp, nhập vào
@@ -906,7 +906,7 @@ lesson; bài học
 let; để cho, cho phép
 let's; chúng ta hãy
 letter; chữ cái, mẫu tự
-level;  trình độ, vị trí, cấp, mức
+level; trình độ, vị trí, cấp, mức
 library; thư viện, phòng đọc sách
 lie; nói dối, nói láo
 life; cuộc sống, sự sinh sống, đời sống
@@ -933,7 +933,7 @@ London; Luân Đôn (tên thủ đô nước Anh)
 lonely; cô đơn 
 long; dài, xa, lâu
 longer; nữa, hơn nữa, lâu hơn nữa
-look;  nhìn, xem, ngó
+look; nhìn, xem, ngó
 loose; lỏng, lỏng lẽo 
 lose; mất, lạc, thất lạc
 loss; sự mất
@@ -972,7 +972,7 @@ Mark; dấu, vết, lằn
 market; chợ, thị trường 
 married; cưới, kết hôn
 Mars; Sao hỏa 
-martin;  chim nhạn
+martin; chim nhạn
 mass; khối lượng
 massage; sự xoa bóp
 master; chủ, chủ nhân
@@ -1007,7 +1007,7 @@ mine; của tôi
 minerals; khoáng sản 
 minute; phút
 mirror; gương
-Miss;  cô gái, thiếu nữ
+Miss; cô gái, thiếu nữ
 missing; vắng, thiếu, khuyết
 mission; sứ mệnh, nhiệm vụ
 mistake; lỗi, sai lầm, lỗi lầm
@@ -1068,7 +1068,7 @@ needs; có sự cần thiết
 negative; không, phủ định, phủ nhận
 Negro; người da đen
 neighbor; hàng xóm
-neighborhood;  hàng xóm, láng giềng
+neighborhood; hàng xóm, láng giềng
 nervous; lo lắng, căn thẳng 
 nest; tổ, ổ (chim, chuột...)
 never; không bao giờ, chẳng bao giờ
@@ -1157,7 +1157,7 @@ pair; đôi, cặp
 palace; cung, điện, lâu đài
 pale; tái đi, nhợt nhạt, xanh xám
 pan; xoong, chảo
-Papa;  ba, bố
+Papa; ba, bố
 paper; giấy, (số nhiều) giấy tờ
 paragraph; đoạn văn
 parallel; song song
@@ -1170,7 +1170,7 @@ particular; riêng biệt, cá biệt, đặc thù
 particularly; đặc thù, cá biệt, riêng biệt
 partly; một phần, phần nào
 parts; phần, bộ phận
-party;  đảng, tiệc, buổi liên hoan
+party; đảng, tiệc, buổi liên hoan
 pass; đi qua, đi ngang qua
 passage; đoạn (bài văn, sách...)
 past; quá khứ, dĩ vãng
@@ -1217,7 +1217,7 @@ plates; bản, tấm phiếu, lá (kim loại)
 play; chơi, nô đùa, đùa giỡn
 pleasant; vui vẻ, dễ thương (người...)
 please; làm vui lòng, làm hài lòng, làm vừa lòng
-pleasure;  điều thú vị, điều vui thú
+pleasure; điều thú vị, điều vui thú
 plenty; nhiều (số lượng, khối lượng)
 plural; số nhiều
 plus; cộng với
@@ -1302,7 +1302,7 @@ quietly; yên lặng, yên tĩnh, êm ả
 quite; khá 
 rabbit; con thỏ
 race; cuộc đua, cuộc chạy đua
-railroad;  đường sắt, đường xe lửa
+railroad; đường sắt, đường xe lửa
 rain; mưa, cơn mưa
 raise; nâng lên, đỡ dậy
 ranch; trang trại 
@@ -1347,7 +1347,7 @@ respect; sự tôn trọng, sự kính trọng
 rest; sự nghỉ ngơi, lúc nghỉ ngơi
 result; kết quả (của cái gì)
 return; trở lại, trở về
-review;  sự xem lại, sự xét lại 
+review; sự xem lại, sự xét lại 
 rhyme; (thơ ca) văn
 rhythm; nhịp điệu
 rice; lúa, gạo, cơm
@@ -1356,7 +1356,7 @@ ride; đi, cưỡi (ngựa..)
 riding; môn cưỡi ngựa
 right; quyền lợi, phía bên phải, tốt, đúng 
 ring; chiếc nhẫn
-rise;  dậy, trở dậy, mọc (mặt trời, mặt trăng...)
+rise; dậy, trở dậy, mọc (mặt trời, mặt trăng...)
 rising; sự mọc (mặt trời, mặt trăng...)
 river; dòng sông
 road; con đường
@@ -1375,7 +1375,7 @@ rope; dây thừng, dây chão
 rose; hoa hồng, cây hoa hồng
 rough; thô lỗ, sống sượng, lỗ mãng
 round; tròn, vòng quanh, xung quanh 
-route;  tuyến đường, đường đi
+route; tuyến đường, đường đi
 row; hàng, dây
 rub; cọ xát, chà xát
 rubber; cao su
@@ -1404,15 +1404,15 @@ Saturday; Thứ bảy
 save; cứu nguy
 save; cứu nguy, cứu vãn, cứu vớt
 say; nói, lời nói 
-scale;  tỷ lệ, quy mô, phạm vi
+scale; tỷ lệ, quy mô, phạm vi
 scared; bị hoảng sợ
 scene; cảnh tượng, quang cảnh
 school; trường học, học đường
 science; khoa học
 scientific; (thuộc) khoa học, có tính khoa học
 scientist; nhà khoa học, người nghiên cứu khoa học
-score;  sổ điểm, sổ bán thắng
-screen;  màn, tấm chắn
+score; sổ điểm, sổ bán thắng
+screen; màn, tấm chắn
 sea; biển
 search; tìm kiếm,  khám xét, lục soát
 season; mùa (trong năm)
@@ -1431,7 +1431,7 @@ send; gửi, sai, phái
 sense; giác quan
 sent; gửi, sai, phái
 sentence; (ngôn ngữ học) câu
-separate;  làm rời ra, phân ra, chia ra
+separate; làm rời ra, phân ra, chia ra
 series; loạt, dãy, chuỗi, đợt
 serious; đứng đắn, nghiêm trang, nghiêm nghị
 serve; phục vụ, phụng sự, phụ trách
@@ -1463,9 +1463,9 @@ shirt; áo sơ mi
 shoe; giày
 shoot; bắn 
 shop; cửa hàng, cửa hiệu
-shore;  bờ biển
+shore; bờ biển
 short; ngắn, cụt, lùn
-shot;  đạn, viên đạn
+shot; đạn, viên đạn
 should; nên 
 shoulder; vai
 shout; sự la hét, sự hò hét
@@ -1473,7 +1473,7 @@ show; cho xem, cho thấy, trưng bày
 shown; cho xem, cho thấy, trưng bày
 shut; đóng, khép
 sick; ốm, đau, ốm yếu
-side;  mặt, bên
+side; mặt, bên
 sight; tầm nhìn, thị lực 
 sign; dấu, dấu hiệu, ký hiệu
 signal; dấu hiệu, tín hiệu, hiệu lệnh
@@ -1495,7 +1495,7 @@ sit; ngồi
 situation; vị trí, địa thế
 six; số sáu 
 size; kích thước, độ lớn
-skill;  kỹ năng, kỹ xảo
+skill; kỹ năng, kỹ xảo
 skin; da, bì
 sky; trời, bầu trời
 slab; thanh, tấm
@@ -1504,9 +1504,9 @@ slept; giấc ngủ, sự ngủ
 slide; trượt, lướt qua, đi qua
 slight; nhẹ, qua loa, sơ sài
 slightly; mỏng mảnh, yếu ớt
-slip;  sự trượt chân
+slip; sự trượt chân
 slope; độ dốc
-slow;  chậm, chậm chạp
+slow; chậm, chậm chạp
 slowly; chậm, chầm chậm
 small; nhỏ, bé, chật
 smallest; nhỏ nhất 
@@ -1532,7 +1532,7 @@ solve; giải quyết (một vấn đề)
 some; một ít, một vài, dăm ba
 somebody; người nào đó
 somehow; bằng cách này cách khác
-someone;  một người nào đó
+someone; một người nào đó
 something; một điều gì đó, một việc gì đó, cái gì đó
 sometime; một lúc nào đó, trước kia
 somewhere; ở một nơi nào đó
@@ -1548,9 +1548,9 @@ space; không gian, không trung, khoảng không
 speak; nói
 special; đặc biệt, riêng biệt
 species; loại, hạng, thứ
-specific;  rõ ràng, cụ thể
-speech;  bài nói, bài diễn văn
-speed;  tốc độ, tốc lực
+specific; rõ ràng, cụ thể
+speech; bài nói, bài diễn văn
+speed; tốc độ, tốc lực
 spell; đánh vần, viết theo chính tả
 spend; tiêu, tiêu pha
 spider; con nhện
@@ -1578,7 +1578,7 @@ stay; ở lại, lưu lại
 steady; vững, vững chắc, vững vàng
 steam; hơi nước
 steel; thép
-steep;  dốc, dốc đứng
+steep; dốc, dốc đứng
 step; bước, bước đi
 stepped; có bậc
 stick; cái gậy
@@ -1588,7 +1588,7 @@ stock; hàng tồn kho
 stomach; bụng, dạ dày
 stone; đá 
 stop; ngừng, nghỉ, thôi
-store;  cửa hàng, cửa hiệu
+store; cửa hàng, cửa hiệu
 storm; dông tố, cơn bão
 story; câu chuyện, truyện
 stove; bếp lò
@@ -1615,7 +1615,7 @@ studying; sự tìm tòi, sự nghiên cứu
 subject; chủ đề, vấn đề
 substance; chất, vật chất
 success; sự thành công, sự thắng lợi, sự thành đạt
-successful;  thành công, thắng lợi, thành đạt
+successful; thành công, thắng lợi, thành đạt
 such; như thế, như vậy, như là
 sudden; thình lình, đột ngột
 suddenly; đột ngột, bỗng nhiên 
@@ -1656,7 +1656,7 @@ taste; vị
 taught; dạy, dạy học, dạy bảo
 tax; thuế, cước
 tea; cây chè
-teach;  dạy, dạy học
+teach; dạy, dạy học
 teacher; giáo viên, cán bộ giảng dạy
 team; đội, tổ
 tear; nước mắt, lệ 
@@ -1666,10 +1666,10 @@ television; sự truyền hình
 tell; nói, nói lên, nói ra
 temperature; nhiệt độ
 ten; mười 
-tent;  lều, rạp, tăng
+tent; lều, rạp, tăng
 term; thời hạn, kỳ hạn
 terrible; dễ sợ, ghê gớm, khủng khiếp
-test;  thử, kiểm tra
+test; thử, kiểm tra
 than; hơn (để diễn đạt sự so sánh)
 thank; cám ơn, biết ơn
 that; người ấy, người đó, vật đó
@@ -1706,7 +1706,7 @@ tie; buộc, cột, trói
 tight; chặt, khít
 tightly; chặt chẽ, sít sao
 till; đến, tới
-time;  thời gian, thì giờ
+time; thời gian, thì giờ
 tin; thiếc, hộp thiếc
 tiny; rất nhỏ, nhỏ xíu, bé tí
 tip; đầu, mút, đỉnh, chóp
@@ -1717,7 +1717,7 @@ tobacco; thuốc lá
 today; hôm nay, bây giờ, ngày nay, thời nay
 together; cùng với, cùng nhau, lại với nhau
 told; nói, nói với 
-tomorrow;  mai, ngày mai
+tomorrow; mai, ngày mai
 tone; giọng
 tongue; cái lưỡi
 tonight; đêm nay, tối nay
@@ -1759,7 +1759,7 @@ try; thử, thử xem, làm thử
 tube; ống, đặt ống 
 tune; điệu (hát...), giai điệu
 turn; lượt, phiên, xoay
-twelve;  mười hai
+twelve; mười hai
 twenty; hai mươi
 twice; hai lần
 two; số hai
@@ -1806,7 +1806,7 @@ village; làng, xã
 visit; thăm, thăm hỏi, thăm viếng
 visitor; khách, người đến thăm
 voice; tiếng, giọng nói (do nói hoặc hát)
-volume;  âm lượng
+volume; âm lượng
 vote; bỏ phiếu, bầu cử
 vowel; (ngôn ngữ học) nguyên âm
 voyage; cuộc du lịch xa bằng đường biển
@@ -1818,7 +1818,7 @@ want; muốn, muốn có, đòi hỏi
 war; chiến tranh
 warm; ấm, ấm áp, giữ ấm
 warn; cảnh cáo, răn
-wash;  rửa, giặt
+wash; rửa, giặt
 waste; lãng phí
 watch; nhìn xem, quan sát, để ý xem
 water; dung dịch nước, nước
@@ -1831,16 +1831,16 @@ wear; mang, đeo, mặc
 weather; thời tiết, tiết trời
 week; tuần lễ, tuầ
 weigh; cân nặng, nặng
-weight;  trọng lượng, sức nặng, cân nặng
+weight; trọng lượng, sức nặng, cân nặng
 welcome; được hoan nghênh
 well; tốt, giỏi, hay
 west; hướng tây, phương tây
 western; về phía tây, ở phía tây
 wet; ẩm, ướt, thấm nước
-whale;  cá voi
+whale; cá voi
 what; gì, thế nào
 whatever; sao cũng được, như thế nào cũng được
-wheat;  cây lúa mì
+wheat; cây lúa mì
 wheel; bánh xe 
 when; vào lúc nào, vào dịp nào, khi nào
 whenever; bất cứ lúc nào, lúc nào
@@ -1900,7 +1900,7 @@ yard; sân (có rào xung quanh)
 year; năm
 yellow; màu vàng
 yes; vâng, phải, dạ, ừ
-yesterday;  hôm qua
+yesterday; hôm qua
 yet; chưa, còn chưa, dù sao
 you; anh, chị, ông, bà...
 young; trẻ, trẻ tuổi, thiếu niên

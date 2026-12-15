@@ -1,83 +1,329 @@
+"""Fetch and insert UK/US IPA phonetics for English vocabulary lists.
+
+Uses Python's standard library only (no third-party dependencies).
+"""
+
+from __future__ import annotations
+
+import argparse
 import re
+import sys
+import time
+import urllib.error
+import urllib.parse
 import urllib.request
-from bs4 import BeautifulSoup
+from html.parser import HTMLParser
+from pathlib import Path
+from typing import Iterable, Sequence
+
+OXFORD_BASE_URL = "https://www.oxfordlearnersdictionaries.com/definition/english/"
+DEFAULT_USER_AGENT = (
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+    "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+)
+_SECTION_HEADER_RE = re.compile(r"^\d+\.\s")
+_PHON_PAIR_RE = re.compile(r"^(.+?)\s+(/[^/\n]+/(?:,\s*/[^/\n]+/)?)$")
 
 
-def lookup(filename, word):
-    f = open(filename, encoding="utf8")
-    line = f.readline()
-    while line:
-        if re.search(word, line, re.IGNORECASE):
-            return line
-        line = f.readline()
-    f.close()
-    return ''
+class _PhoneticHTMLParser(HTMLParser):
+    """Extract text inside `<span class="phon">...</span>` elements."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.phonetics: list[str] = []
+        self._in_phon = False
+        self._span_depth = 0
+        self._chunks: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag.lower() != "span":
+            return
+        if self._in_phon:
+            self._span_depth += 1
+            return
+        attr_dict = dict(attrs)
+        classes = (attr_dict.get("class") or "").split()
+        if "phon" in classes:
+            self._in_phon = True
+            self._span_depth = 1
+            self._chunks = []
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag.lower() != "span" or not self._in_phon:
+            return
+        self._span_depth -= 1
+        if self._span_depth == 0:
+            raw = "".join(self._chunks).strip()
+            cleaned = _normalize_phonetic_token(raw)
+            if cleaned:
+                self.phonetics.append(cleaned)
+            self._in_phon = False
+            self._chunks = []
+
+    def handle_data(self, data: str) -> None:
+        if self._in_phon:
+            self._chunks.append(data)
 
 
-def getAPI(word):
-    return "https://www.oxfordlearnersdictionaries.com/definition/english/" + word.strip()
+def _normalize_phonetic_token(token: str) -> str:
+    """Normalize a phonetic string into `/.../` without empty or double slashes."""
+    text = re.sub(r"<[^>]+>", "", token).strip()
+    text = text.strip("/").strip()
+    if not text:
+        return ""
+    return f"/{text}/"
 
 
-def getSource(url):
+def extract_phonetics_from_html(html: str) -> list[str]:
+    """Parse HTML and return all extracted `/.../` phonetic transcriptions."""
+    parser = _PhoneticHTMLParser()
+    parser.feed(html)
+    parser.close()
+    return parser.phonetics
+
+
+def lookup(filename: str | Path, word: str, exact: bool = False) -> str:
+    """Look up a word in a vocabulary file and return the first matching line."""
+    target = word.strip()
+    if not target:
+        return ""
+
+    pattern = re.compile(re.escape(target), re.IGNORECASE)
+    with open(filename, encoding="utf-8-sig") as f:
+        for line in f:
+            if exact:
+                head = re.split(r"[;\t/]", line, maxsplit=1)[0].strip()
+                if head.casefold() == target.casefold():
+                    return line
+            elif pattern.search(line):
+                return line
+    return ""
+
+
+def getAPI(word: str) -> str:
+    """Build the Oxford Learner's Dictionaries URL for a word or phrase."""
+    slug = re.sub(r"\s+", "-", word.strip().lower())
+    return OXFORD_BASE_URL + urllib.parse.quote(slug, safe="-")
+
+
+def getSource(url: str, timeout: float = 10.0) -> list[str]:
+    """Fetch a dictionary page and return up to two extracted phonetics."""
+    req = urllib.request.Request(url, headers={"User-Agent": DEFAULT_USER_AGENT})
     try:
-        f = urllib.request.urlopen(url)
-        content = f.read().decode("utf-8")
-        f.close()
-        soup = BeautifulSoup(content, "html.parser")
-        results = soup.findAll("span", {"class": "phon"})
-        return str(results[0]), str(results[1])
-    except:
-        return ''
+        with urllib.request.urlopen(req, timeout=timeout) as response:
+            content = response.read().decode("utf-8", errors="replace")
+    except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError, OSError):
+        return []
+    return extract_phonetics_from_html(content)[:2]
 
 
-def getPhonetics(spans):
-    results = ' '
-    pattern = ">(.+?)<"
-    sp1 = spans[0].replace('</span>', '')
-    sp2 = spans[1].replace('</span>', '')
-    r = re.findall(pattern, sp1)
-    if len(r) == 5:
-        results += '/' + r[3] + '/, '
-    else:
-        results += '/' + r[2] + '/, '
-    r = re.findall(pattern, sp2)
-    if len(r) == 5:
-        results += '/' + r[3] + '/; '
-    else:
-        results += '/' + r[2] + '/; '
-    return results.replace('//', '/')
+def getPhonetics(spans: Sequence[str]) -> str:
+    """Format 1 or 2 phonetic spans/strings as `' /uk/, /us/;'` or `';'` if empty."""
+    normalized: list[str] = []
+    for item in spans[:2]:
+        if "<" in item and ">" in item:
+            extracted = extract_phonetics_from_html(item)
+            if extracted:
+                normalized.append(extracted[0])
+                continue
+        token = _normalize_phonetic_token(item)
+        if token:
+            normalized.append(token)
+
+    if not normalized:
+        return ";"
+    return " " + ", ".join(normalized) + ";"
 
 
-def getPhoneticsFromWord(word):
-    url = getAPI(word)
-    s = getSource(url)
-    if s != '':
-        p = getPhonetics(s)
-        return p
-    else:
-        return ';'
+def _extract_phonetic_map_from_file(path: Path) -> dict[str, str]:
+    """Read `word /uk/, /us/; meaning` lines into a `{word_lower: ' /uk/, /us/;'}` map."""
+    mapping: dict[str, str] = {}
+    if not path.exists():
+        return mapping
+    with open(path, encoding="utf-8-sig") as f:
+        for line in f:
+            if ";" not in line:
+                continue
+            head = line.split(";", 1)[0].strip()
+            match = _PHON_PAIR_RE.match(head)
+            if match:
+                word = match.group(1).strip().lower()
+                phon = match.group(2).strip()
+                if word and word not in mapping:
+                    mapping[word] = f" {phon};"
+    return mapping
 
 
-def process(filename):
-    read = open(filename, encoding="utf-8-sig")
-    write = open('new_' + filename, 'a', encoding='utf-8-sig')
-    count = 1
-    line = read.readline()
-    while line:
-        print(count)
-        if ';' in line and '.' not in line:
-            word = line.split(';')[0]
-            phonetics = getPhoneticsFromWord(word)
-            newline = line.replace(';', phonetics)
+def build_local_phonetic_index(directory: str | Path = ".") -> dict[str, str]:
+    """Build an offline word-to-phonetics lookup index from `new_*.txt` files."""
+    base = Path(directory)
+    index: dict[str, str] = {}
+    for path in sorted(base.glob("new_*.txt")):
+        for word, phon in _extract_phonetic_map_from_file(path).items():
+            index.setdefault(word, phon)
+    return index
+
+
+def getPhoneticsFromWord(
+    word: str,
+    cache: dict[str, str] | None = None,
+    local_index: dict[str, str] | None = None,
+    timeout: float = 10.0,
+) -> str:
+    """Return formatted phonetics for `word` from cache, local index, or Oxford."""
+    key = word.strip().lower()
+    if not key:
+        return ";"
+
+    if cache is not None and key in cache:
+        return cache[key]
+    if local_index is not None and key in local_index:
+        result = local_index[key]
+        if cache is not None:
+            cache[key] = result
+        return result
+
+    spans = getSource(getAPI(word), timeout=timeout)
+    result = getPhonetics(spans) if spans else ";"
+    if cache is not None:
+        cache[key] = result
+    return result
+
+
+def _is_skippable_line(line: str) -> bool:
+    stripped = line.strip()
+    if not stripped or stripped == "." or stripped.startswith("#"):
+        return True
+    if _SECTION_HEADER_RE.match(stripped):
+        return True
+    return ";" not in line
+
+
+def process(
+    filename: str | Path,
+    output_filename: str | Path | None = None,
+    resume: bool = False,
+    delay: float = 0.2,
+    use_local_index: bool = True,
+    timeout: float = 10.0,
+) -> dict[str, int]:
+    """Add phonetics to a semicolon-separated vocabulary file.
+
+    Returns counts of processed, skipped, local_hits, fetched, and missing entries.
+    """
+    input_path = Path(filename)
+    output_path = (
+        Path(output_filename)
+        if output_filename is not None
+        else input_path.with_name(f"new_{input_path.name}")
+    )
+
+    local_index: dict[str, str] = {}
+    if use_local_index:
+        local_index = build_local_phonetic_index(input_path.parent)
+    if resume and output_path.exists():
+        for word, phon in _extract_phonetic_map_from_file(output_path).items():
+            local_index[word] = phon
+
+    cache: dict[str, str] = {}
+    stats = {"total_lines": 0, "skipped": 0, "already_has_phonetics": 0, "local_hits": 0, "fetched": 0, "missing": 0}
+    output_lines: list[str] = []
+
+    with open(input_path, encoding="utf-8-sig") as f:
+        lines = f.readlines()
+
+    for line in lines:
+        stats["total_lines"] += 1
+        if _is_skippable_line(line):
+            stats["skipped"] += 1
+            output_lines.append(line)
+            continue
+
+        head, _ = line.split(";", 1)
+        if "/" in head:
+            stats["already_has_phonetics"] += 1
+            output_lines.append(line)
+            continue
+
+        word = head.strip()
+        key = word.lower()
+        if key in cache:
+            phonetics = cache[key]
+        elif key in local_index:
+            phonetics = local_index[key]
+            cache[key] = phonetics
+            stats["local_hits"] += 1
         else:
-            newline = line
-        write.write(newline)
-        line = read.readline()
-        count += 1
-    read.close()
-    write.close()
+            phonetics = getPhoneticsFromWord(word, cache=cache, timeout=timeout)
+            if phonetics != ";":
+                stats["fetched"] += 1
+            else:
+                stats["missing"] += 1
+            if delay > 0:
+                time.sleep(delay)
+
+        output_lines.append(line.replace(";", phonetics, 1))
+
+    with open(output_path, "w", encoding="utf-8-sig") as f:
+        f.writelines(output_lines)
+
+    return stats
+
+
+def _build_arg_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        description="Fetch UK/US IPA phonetics for English vocabulary files."
+    )
+    parser.add_argument("filename", nargs="?", help="Input vocabulary file (e.g. toeic.txt)")
+    parser.add_argument("-o", "--output", help="Output file path (default: new_<filename>)")
+    parser.add_argument("-w", "--word", help="Look up phonetics for a single English word")
+    parser.add_argument(
+        "--resume",
+        action="store_true",
+        help="Reuse already-fetched phonetics from an existing output file",
+    )
+    parser.add_argument(
+        "--delay",
+        type=float,
+        default=0.2,
+        help="Delay in seconds between network requests (default: 0.2)",
+    )
+    parser.add_argument(
+        "--no-local-index",
+        action="store_true",
+        help="Do not use local new_*.txt files as an offline phonetic cache",
+    )
+    return parser
+
+
+def main(argv: Iterable[str] | None = None) -> int:
+    parser = _build_arg_parser()
+    args = parser.parse_args(list(argv) if argv is not None else None)
+
+    if args.word:
+        local_index = None if args.no_local_index else build_local_phonetic_index(".")
+        phon = getPhoneticsFromWord(args.word, local_index=local_index)
+        print(f"{args.word}{phon}" if phon != ";" else f"{args.word}: not found")
+        return 0 if phon != ";" else 1
+
+    if not args.filename:
+        parser.print_help()
+        return 2
+
+    stats = process(
+        args.filename,
+        output_filename=args.output,
+        resume=args.resume,
+        delay=args.delay,
+        use_local_index=not args.no_local_index,
+    )
+    print(
+        f"Done: {stats['total_lines']} lines | "
+        f"local_hits={stats['local_hits']} | fetched={stats['fetched']} | "
+        f"missing={stats['missing']} | skipped={stats['skipped']}"
+    )
+    return 0
 
 
 if __name__ == "__main__":
-    process('toeic.txt')
-    # print(getPhoneticsFromWord('accommodate'))
+    sys.exit(main())
