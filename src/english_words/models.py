@@ -6,6 +6,17 @@ from dataclasses import asdict, dataclass, field
 
 
 @dataclass
+class OxfordSense:
+    """Single sense/definition and examples extracted from Oxford Learner's Dictionaries."""
+
+    num: int
+    definition: str
+    examples: list[str] = field(default_factory=list)
+    labels: str = ""
+    cefr: str = ""
+
+
+@dataclass
 class VocabEntry:
     """Normalized vocabulary entry across all repository file formats."""
 
@@ -17,6 +28,12 @@ class VocabEntry:
     category: str = ""
     extra: str = ""
     line_number: int = 0
+    pos: str = ""
+    cefr: str = ""
+    inflections: str = ""
+    audio_uk: str = ""
+    audio_us: str = ""
+    senses: list[dict[str, object]] = field(default_factory=list)
 
     @property
     def phonetics(self) -> str:

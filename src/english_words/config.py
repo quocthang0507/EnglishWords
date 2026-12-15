@@ -8,6 +8,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 DATA_DIR = PROJECT_ROOT / "data"
 RAW_DIR = DATA_DIR / "raw"
 PHONETICS_DIR = DATA_DIR / "phonetics"
+ENRICHED_DIR = DATA_DIR / "enriched"
 DEFAULT_USER_STATE_PATH = Path.home() / ".english_words_state.json"
 
 SEMICOLON_DATASETS = ("essential3000", "ielts", "toefl", "toeic")

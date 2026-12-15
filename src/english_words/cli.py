@@ -9,6 +9,7 @@ import time
 from collections import Counter
 from typing import Sequence
 
+from . import oxford as oxford_mod
 from . import phonetics as phon_mod
 from .config import ALL_DATASETS, PROJECT_ROOT, WORDLIST_DATASET
 from .index import VocabIndex
@@ -172,6 +173,29 @@ def _cmd_rebuild_index(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_enrich(args: argparse.Namespace) -> int:
+    def _progress(idx: int, word: str, status: str) -> None:
+        print(f"[{idx}] {word}: {status}", flush=True)
+
+    stats = oxford_mod.enrich_dataset_file(
+        dataset=args.dataset,
+        base_dir=args.dir,
+        output_path=args.output,
+        limit=args.limit,
+        delay=args.delay,
+        resume=not args.no_resume,
+        on_progress=_progress,
+    )
+    print(
+        f"Enrich complete: processed={stats['processed']}, "
+        f"enriched={stats['enriched']}, not_found={stats['not_found']}, "
+        f"skipped_existing={stats['skipped_existing']}"
+    )
+    with VocabIndex(base_dir=args.dir) as index:
+        index.ensure_fresh()
+    return 0
+
+
 def build_arg_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="Vocabulary CLI & GUI tool for EnglishWords datasets."
@@ -250,6 +274,17 @@ def build_arg_parser() -> argparse.ArgumentParser:
         help="Rebuild the disk-backed SQLite FTS5 search index",
     )
     p_idx.set_defaults(func=_cmd_rebuild_index)
+
+    p_enr = sub.add_parser(
+        "enrich",
+        help="Fetch full Oxford definitions & examples word-by-word into data/enriched/",
+    )
+    p_enr.add_argument("--dataset", required=True, help="Dataset name or .txt file path")
+    p_enr.add_argument("-o", "--output", help="Output JSONL path (default: data/enriched/<dataset>.jsonl)")
+    p_enr.add_argument("--limit", type=int, default=None, help="Max new words to fetch in this run")
+    p_enr.add_argument("--delay", type=float, default=0.25, help="Delay between requests (default: 0.25s)")
+    p_enr.add_argument("--no-resume", action="store_true", help="Overwrite instead of resuming")
+    p_enr.set_defaults(func=_cmd_enrich)
 
     return parser
 

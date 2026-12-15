@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import sqlite3
@@ -16,7 +17,7 @@ from .config import (
     WORDLIST_DATASET,
 )
 from .models import VocabEntry
-from .repository import iter_dataset, resolve_dataset_path
+from .repository import iter_dataset, iter_enriched_file, resolve_dataset_path
 
 BATCH_SIZE = 2000
 _TOKEN_RE = re.compile(r"\w+", re.UNICODE)
@@ -47,7 +48,13 @@ CREATE TABLE IF NOT EXISTS entries (
     category TEXT NOT NULL,
     extra TEXT NOT NULL,
     extra_fold TEXT NOT NULL,
-    line_number INTEGER NOT NULL
+    line_number INTEGER NOT NULL,
+    pos TEXT NOT NULL DEFAULT '',
+    cefr TEXT NOT NULL DEFAULT '',
+    inflections TEXT NOT NULL DEFAULT '',
+    audio_uk TEXT NOT NULL DEFAULT '',
+    audio_us TEXT NOT NULL DEFAULT '',
+    senses_json TEXT NOT NULL DEFAULT '[]'
 );
 
 CREATE INDEX IF NOT EXISTS idx_entries_word_lower
@@ -115,6 +122,11 @@ def _prefix_bounds(prefix_lower: str) -> tuple[str, str]:
 
 
 def _row_to_entry(row: sqlite3.Row) -> VocabEntry:
+    senses_raw = row["senses_json"]
+    try:
+        senses = json.loads(senses_raw) if senses_raw and senses_raw != "[]" else []
+    except json.JSONDecodeError:
+        senses = []
     return VocabEntry(
         word=row["word"],
         phonetics_uk=row["phonetics_uk"],
@@ -124,7 +136,23 @@ def _row_to_entry(row: sqlite3.Row) -> VocabEntry:
         category=row["category"],
         extra=row["extra"],
         line_number=row["line_number"],
+        pos=row["pos"],
+        cefr=row["cefr"],
+        inflections=row["inflections"],
+        audio_uk=row["audio_uk"],
+        audio_us=row["audio_us"],
+        senses=senses if isinstance(senses, list) else [],
     )
+
+
+def _entry_meaning_fold(entry: VocabEntry) -> str:
+    parts = [entry.meaning]
+    for sense in entry.senses:
+        if isinstance(sense, dict):
+            defn = str(sense.get("definition") or "")
+            if defn:
+                parts.append(defn)
+    return _fold_vi(" ".join(p for p in parts if p))
 
 
 class VocabIndex:
@@ -147,7 +175,7 @@ class VocabIndex:
         cols = {
             row[1] for row in self._conn.execute("PRAGMA table_info(entries)").fetchall()
         }
-        if cols and "word_fold" not in cols:
+        if cols and ("word_fold" not in cols or "senses_json" not in cols):
             self._conn.executescript(
                 """
                 DROP TABLE IF EXISTS entries_fts;
@@ -178,12 +206,74 @@ class VocabIndex:
                 sources[name] = path
         return sources
 
+    def _discover_enriched(self) -> dict[str, Path]:
+        enriched: dict[str, Path] = {}
+        data_dir = self.base_dir / "data"
+        candidates = (
+            [data_dir / "enriched", self.base_dir / "enriched"]
+            if data_dir.is_dir()
+            else [self.base_dir / "enriched"]
+        )
+        for folder in candidates:
+            if not folder.is_dir():
+                continue
+            for p in sorted(folder.glob("*.jsonl")):
+                enriched.setdefault(p.stem, p)
+        return enriched
+
+    @staticmethod
+    def _merge_enriched(base: VocabEntry, overlay: VocabEntry) -> VocabEntry:
+        return VocabEntry(
+            word=base.word,
+            phonetics_uk=overlay.phonetics_uk or base.phonetics_uk,
+            phonetics_us=overlay.phonetics_us or base.phonetics_us,
+            meaning=base.meaning or overlay.meaning,
+            dataset=base.dataset,
+            category=base.category or overlay.category,
+            extra=base.extra or overlay.extra,
+            line_number=base.line_number,
+            pos=overlay.pos or base.pos,
+            cefr=overlay.cefr or base.cefr,
+            inflections=overlay.inflections or base.inflections,
+            audio_uk=overlay.audio_uk or base.audio_uk,
+            audio_us=overlay.audio_us or base.audio_us,
+            senses=overlay.senses or base.senses,
+        )
+
+    @staticmethod
+    def _entry_to_row(entry: VocabEntry) -> tuple[object, ...]:
+        senses_json = (
+            json.dumps(entry.senses, ensure_ascii=False) if entry.senses else "[]"
+        )
+        return (
+            entry.word,
+            entry.word.casefold(),
+            _fold_vi(entry.word),
+            entry.phonetics_uk,
+            entry.phonetics_us,
+            entry.meaning,
+            _entry_meaning_fold(entry),
+            entry.dataset,
+            entry.category,
+            entry.extra,
+            _fold_vi(entry.extra),
+            entry.line_number,
+            entry.pos,
+            entry.cefr,
+            entry.inflections,
+            entry.audio_uk,
+            entry.audio_us,
+            senses_json,
+        )
+
     def ensure_fresh(self, force: bool = False) -> dict[str, int]:
         """Incrementally ingest any new or modified datasets using streaming batches.
 
+        Merges any `data/enriched/<dataset>.jsonl` overlays automatically.
         Returns `{dataset: ingested_count}` for datasets that were rebuilt.
         """
         sources = self._discover_sources()
+        enriched_files = self._discover_enriched()
         existing_meta = {
             row["dataset"]: (row["file_path"], row["mtime_ns"], row["size"])
             for row in self._conn.execute(
@@ -191,15 +281,35 @@ class VocabIndex:
             )
         }
 
-        stale_datasets: list[tuple[str, Path, os.stat_result]] = []
+        stale_set: set[str] = set()
         for ds, path in sources.items():
             st = path.stat()
             meta = existing_meta.get(ds)
             if force or meta is None or meta != (str(path), st.st_mtime_ns, st.st_size):
-                stale_datasets.append((ds, path, st))
+                stale_set.add(ds)
 
-        removed_datasets = [ds for ds in existing_meta if ds not in sources]
-        if not stale_datasets and not removed_datasets:
+        for ds, e_path in enriched_files.items():
+            e_st = e_path.stat()
+            e_meta = existing_meta.get(f"enriched:{ds}")
+            if force or e_meta is None or e_meta != (str(e_path), e_st.st_mtime_ns, e_st.st_size):
+                stale_set.add(ds)
+
+        # Also rebuild if an enriched file was deleted
+        for key in existing_meta:
+            if key.startswith("enriched:"):
+                ds = key.removeprefix("enriched:")
+                if ds not in enriched_files and ds in sources:
+                    stale_set.add(ds)
+
+        all_known_ds = set(sources) | set(enriched_files)
+        removed_datasets = [
+            ds for ds in existing_meta if not ds.startswith("enriched:") and ds not in all_known_ds
+        ]
+        removed_enriched_keys = [
+            k for k in existing_meta if k.startswith("enriched:") and k.removeprefix("enriched:") not in enriched_files
+        ]
+
+        if not stale_set and not removed_datasets and not removed_enriched_keys:
             return {}
 
         rebuilt: dict[str, int] = {}
@@ -207,43 +317,64 @@ class VocabIndex:
             for ds in removed_datasets:
                 self._conn.execute("DELETE FROM entries WHERE dataset = ?", (ds,))
                 self._conn.execute("DELETE FROM meta_files WHERE dataset = ?", (ds,))
+            for ek in removed_enriched_keys:
+                self._conn.execute("DELETE FROM meta_files WHERE dataset = ?", (ek,))
 
-            for ds, path, st in stale_datasets:
+            for ds in sorted(stale_set):
                 self._conn.execute("DELETE FROM entries WHERE dataset = ?", (ds,))
+                overlay_map: dict[str, VocabEntry] = {}
+                e_path = enriched_files.get(ds)
+                if e_path is not None:
+                    for e_item in iter_enriched_file(e_path, dataset_name=ds):
+                        overlay_map[e_item.word.casefold()] = e_item
+
+                used_keys: set[str] = set()
                 count = 0
-                batch: list[tuple[str, str, str, str, str, str, str, str, str, str, str, int]] = []
-                for entry in iter_dataset(ds, base_dir=self.base_dir):
-                    batch.append(
-                        (
-                            entry.word,
-                            entry.word.casefold(),
-                            _fold_vi(entry.word),
-                            entry.phonetics_uk,
-                            entry.phonetics_us,
-                            entry.meaning,
-                            _fold_vi(entry.meaning),
-                            entry.dataset,
-                            entry.category,
-                            entry.extra,
-                            _fold_vi(entry.extra),
-                            entry.line_number,
-                        )
-                    )
-                    count += 1
-                    if len(batch) >= BATCH_SIZE:
-                        self._insert_batch(batch)
-                        batch.clear()
+                batch: list[tuple[object, ...]] = []
+
+                if ds in sources:
+                    for entry in iter_dataset(ds, base_dir=self.base_dir):
+                        key = entry.word.casefold()
+                        if key in overlay_map:
+                            entry = self._merge_enriched(entry, overlay_map[key])
+                            used_keys.add(key)
+                        batch.append(self._entry_to_row(entry))
+                        count += 1
+                        if len(batch) >= BATCH_SIZE:
+                            self._insert_batch(batch)
+                            batch.clear()
+
+                # Append any enriched entries not present in the base file
+                for key, extra_item in overlay_map.items():
+                    if key not in used_keys:
+                        batch.append(self._entry_to_row(extra_item))
+                        count += 1
+                        if len(batch) >= BATCH_SIZE:
+                            self._insert_batch(batch)
+                            batch.clear()
+
                 if batch:
                     self._insert_batch(batch)
                     batch.clear()
 
-                self._conn.execute(
-                    """
-                    INSERT OR REPLACE INTO meta_files(dataset, file_path, mtime_ns, size)
-                    VALUES (?, ?, ?, ?)
-                    """,
-                    (ds, str(path), st.st_mtime_ns, st.st_size),
-                )
+                if ds in sources:
+                    st = sources[ds].stat()
+                    self._conn.execute(
+                        """
+                        INSERT OR REPLACE INTO meta_files(dataset, file_path, mtime_ns, size)
+                        VALUES (?, ?, ?, ?)
+                        """,
+                        (ds, str(sources[ds]), st.st_mtime_ns, st.st_size),
+                    )
+                if e_path is not None:
+                    e_st = e_path.stat()
+                    self._conn.execute(
+                        """
+                        INSERT OR REPLACE INTO meta_files(dataset, file_path, mtime_ns, size)
+                        VALUES (?, ?, ?, ?)
+                        """,
+                        (f"enriched:{ds}", str(e_path), e_st.st_mtime_ns, e_st.st_size),
+                    )
                 rebuilt[ds] = count
 
             self._conn.execute("INSERT INTO entries_fts(entries_fts) VALUES('rebuild')")
@@ -251,15 +382,41 @@ class VocabIndex:
 
         return rebuilt
 
-    def _insert_batch(
-        self, batch: Sequence[tuple[str, str, str, str, str, str, str, str, str, str, str, int]]
-    ) -> None:
+    def upsert_enriched_entry(self, entry: VocabEntry) -> None:
+        """Update or insert a single enriched entry in SQLite without full rebuild."""
+        row_data = self._entry_to_row(entry)
+        with self._conn:
+            existing = self._conn.execute(
+                "SELECT id FROM entries WHERE word_lower = ? AND dataset = ? LIMIT 1",
+                (entry.word.casefold(), entry.dataset),
+            ).fetchone()
+            if existing is not None:
+                row_id = int(existing["id"])
+                self._conn.execute(
+                    """
+                    UPDATE entries SET
+                        word = ?, word_lower = ?, word_fold = ?,
+                        phonetics_uk = ?, phonetics_us = ?,
+                        meaning = ?, meaning_fold = ?,
+                        dataset = ?, category = ?, extra = ?, extra_fold = ?,
+                        line_number = ?, pos = ?, cefr = ?, inflections = ?,
+                        audio_uk = ?, audio_us = ?, senses_json = ?
+                    WHERE id = ?
+                    """,
+                    (*row_data, row_id),
+                )
+            else:
+                self._insert_batch([row_data])
+            self._conn.execute("INSERT INTO entries_fts(entries_fts) VALUES('rebuild')")
+
+    def _insert_batch(self, batch: Sequence[tuple[object, ...]]) -> None:
         self._conn.executemany(
             """
             INSERT INTO entries(
                 word, word_lower, word_fold, phonetics_uk, phonetics_us,
-                meaning, meaning_fold, dataset, category, extra, extra_fold, line_number
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                meaning, meaning_fold, dataset, category, extra, extra_fold,
+                line_number, pos, cefr, inflections, audio_uk, audio_us, senses_json
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             batch,
         )

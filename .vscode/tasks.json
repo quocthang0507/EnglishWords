@@ -1,0 +1,154 @@
+{
+  "version": "2.0.0",
+  "inputs": [
+    {
+      "id": "enrichDataset",
+      "type": "pickString",
+      "description": "Chọn bộ từ vựng cần tải nghĩa & ví dụ từ Oxford",
+      "options": [
+        "essential3000",
+        "ielts",
+        "toefl",
+        "toeic",
+        "words_en"
+      ],
+      "default": "essential3000"
+    },
+    {
+      "id": "enrichLimit",
+      "type": "pickString",
+      "description": "Số lượng từ mới tối đa tải trong lượt chạy này (có hỗ trợ resume)",
+      "options": [
+        "10",
+        "20",
+        "50",
+        "100",
+        "500"
+      ],
+      "default": "20"
+    }
+  ],
+  "tasks": [
+    {
+      "label": "Enrich Dataset from Oxford (Interactive)",
+      "type": "shell",
+      "command": "${workspaceFolder}/.venv/bin/python",
+      "args": [
+        "${workspaceFolder}/scripts/run_cli.py",
+        "enrich",
+        "--dataset",
+        "${input:enrichDataset}",
+        "--limit",
+        "${input:enrichLimit}",
+        "--delay",
+        "0.25"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}",
+        "env": {
+          "PYTHONPATH": "${workspaceFolder}/src"
+        }
+      },
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "clear": true
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Enrich Essential 3000 (Full / Resume)",
+      "type": "shell",
+      "command": "${workspaceFolder}/.venv/bin/python",
+      "args": [
+        "${workspaceFolder}/scripts/run_cli.py",
+        "enrich",
+        "--dataset",
+        "essential3000",
+        "--delay",
+        "0.25"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}",
+        "env": {
+          "PYTHONPATH": "${workspaceFolder}/src"
+        }
+      },
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "clear": true
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Rebuild SQLite FTS5 Index",
+      "type": "shell",
+      "command": "${workspaceFolder}/.venv/bin/python",
+      "args": [
+        "${workspaceFolder}/scripts/run_cli.py",
+        "rebuild-index"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}",
+        "env": {
+          "PYTHONPATH": "${workspaceFolder}/src"
+        }
+      },
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Validate Datasets",
+      "type": "shell",
+      "command": "${workspaceFolder}/.venv/bin/python",
+      "args": [
+        "${workspaceFolder}/scripts/run_cli.py",
+        "validate"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}",
+        "env": {
+          "PYTHONPATH": "${workspaceFolder}/src"
+        }
+      },
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Run Unit Tests",
+      "type": "shell",
+      "command": "${workspaceFolder}/.venv/bin/python",
+      "args": [
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests",
+        "-v"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}",
+        "env": {
+          "PYTHONDONTWRITEBYTECODE": "1",
+          "PYTHONPATH": "${workspaceFolder}/src"
+        }
+      },
+      "group": {
+        "kind": "test",
+        "isDefault": true
+      },
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared"
+      },
+      "problemMatcher": []
+    }
+  ]
+}

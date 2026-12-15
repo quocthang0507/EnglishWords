@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import random
+import threading
 from pathlib import Path
 from typing import Sequence
 
 import customtkinter as ctk
 
+from .. import oxford as oxford_mod
 from ..config import ALL_DATASETS, DATASET_DISPLAY_NAMES, PROJECT_ROOT, WORDLIST_DATASET
 from ..favorites import UserStateStore
 from ..index import VocabIndex
@@ -896,6 +898,30 @@ class DictionaryApp(ctk.CTk):
                 corner_radius=8,
                 padx=10,
                 pady=3,
+            ).pack(side="left", padx=(0, 8))
+
+        if entry.pos:
+            ctk.CTkLabel(
+                badges,
+                text=entry.pos,
+                font=(self._font, 11, "italic"),
+                fg_color=theme.BG_CARD_ALT,
+                text_color=theme.TEXT_SECONDARY,
+                corner_radius=8,
+                padx=10,
+                pady=3,
+            ).pack(side="left", padx=(0, 8))
+
+        if entry.cefr:
+            ctk.CTkLabel(
+                badges,
+                text=entry.cefr,
+                font=(self._font, 11, "bold"),
+                fg_color=theme.SUCCESS_BG,
+                text_color=theme.SUCCESS,
+                corner_radius=8,
+                padx=10,
+                pady=3,
             ).pack(side="left")
 
         # Word header
@@ -907,7 +933,20 @@ class DictionaryApp(ctk.CTk):
             anchor="w",
             wraplength=580,
             justify="left",
-        ).pack(fill="x", pady=(2, 10))
+        ).pack(fill="x", pady=(2, 4))
+
+        if entry.inflections:
+            ctk.CTkLabel(
+                container,
+                text=entry.inflections,
+                font=(self._font, 12, "italic"),
+                text_color=theme.TEXT_MUTED,
+                anchor="w",
+                wraplength=580,
+                justify="left",
+            ).pack(fill="x", pady=(0, 8))
+        else:
+            ctk.CTkFrame(container, height=6, fg_color="transparent").pack(fill="x")
 
         # Action bar: Pronunciation + Favorite + Copy
         actions = ctk.CTkFrame(container, fg_color="transparent")
@@ -1061,6 +1100,86 @@ class DictionaryApp(ctk.CTk):
             anchor="w",
         ).pack(fill="x", padx=16, pady=(0, 16))
 
+        # Oxford Senses & Examples card
+        if entry.senses:
+            ox_card = ctk.CTkFrame(
+                container,
+                fg_color=theme.BG_CARD_ALT,
+                corner_radius=12,
+                border_width=1,
+                border_color=theme.BORDER_SUBTLE,
+            )
+            ox_card.pack(fill="x", pady=(0, 16))
+            ctk.CTkLabel(
+                ox_card,
+                text=f"ĐỊNH NGHĨA & VÍ DỤ OXFORD ({len(entry.senses)})",
+                font=(self._font, 11, "bold"),
+                text_color=theme.ACCENT,
+                anchor="w",
+            ).pack(fill="x", padx=16, pady=(12, 8))
+
+            for idx, sense in enumerate(entry.senses):
+                if not isinstance(sense, dict):
+                    continue
+                s_num = sense.get("num", idx + 1)
+                s_cefr = str(sense.get("cefr") or "").strip()
+                s_labels = str(sense.get("labels") or "").strip()
+                s_def = str(sense.get("definition") or "").strip()
+                s_examples = sense.get("examples") or []
+
+                meta_bits = [f"{s_num}."]
+                if s_cefr:
+                    meta_bits.append(f"[{s_cefr}]")
+                if s_labels:
+                    meta_bits.append(s_labels)
+                header_prefix = " ".join(meta_bits)
+
+                ctk.CTkLabel(
+                    ox_card,
+                    text=f"{header_prefix} {s_def}".strip(),
+                    font=(self._font, 14, "bold"),
+                    text_color=theme.TEXT_PRIMARY,
+                    wraplength=580,
+                    justify="left",
+                    anchor="w",
+                ).pack(fill="x", padx=16, pady=(4, 4))
+
+                if isinstance(s_examples, list):
+                    for ex in s_examples:
+                        ctk.CTkLabel(
+                            ox_card,
+                            text=f"• {ex}",
+                            font=(self._font, 13, "italic"),
+                            text_color=theme.TEXT_SECONDARY,
+                            wraplength=560,
+                            justify="left",
+                            anchor="w",
+                        ).pack(fill="x", padx=(28, 16), pady=(0, 3))
+
+                if idx < len(entry.senses) - 1:
+                    ctk.CTkFrame(
+                        ox_card, height=1, fg_color=theme.BORDER_SUBTLE
+                    ).pack(fill="x", padx=16, pady=8)
+
+            ctk.CTkFrame(ox_card, height=10, fg_color="transparent").pack(fill="x")
+        elif entry.dataset != "vi-en":
+            fetch_btn = ctk.CTkButton(
+                container,
+                text="✨ Tải nghĩa & ví dụ chi tiết từ Oxford",
+                height=34,
+                corner_radius=10,
+                font=(self._font, 13, "bold"),
+                fg_color=theme.BG_CARD_ALT,
+                text_color=theme.ACCENT,
+                hover_color=theme.BG_HOVER,
+                border_width=1,
+                border_color=theme.BORDER_SUBTLE,
+            )
+            fetch_btn.configure(
+                command=lambda e=entry, b=fetch_btn: self._fetch_oxford_details(e, b)
+            )
+            fetch_btn.pack(anchor="w", pady=(0, 16))
+
         # Related meanings across other datasets
         related = self.index.find_related(
             entry.word, exclude_dataset=entry.dataset, limit=8
@@ -1120,6 +1239,36 @@ class DictionaryApp(ctk.CTk):
     def _refresh_word_of_day(self) -> None:
         self._word_of_day = self._pick_word_of_day()
         self._render_detail_panel(None)
+
+    def _fetch_oxford_details(self, entry: VocabEntry, btn: ctk.CTkButton) -> None:
+        btn.configure(state="disabled", text="⏳ Đang tải từ Oxford...")
+
+        def _worker() -> None:
+            data = oxford_mod.fetch_oxford_entry(entry.word)
+            if data is None:
+                self.after(0, lambda: self._on_oxford_fetch_done(entry, None, btn))
+                return
+            enriched, _ = oxford_mod.save_single_enriched_entry(
+                entry, data, base_dir=self.base_dir
+            )
+            self.after(0, lambda: self._on_oxford_fetch_done(entry, enriched, btn))
+
+        threading.Thread(target=_worker, daemon=True).start()
+
+    def _on_oxford_fetch_done(
+        self,
+        original: VocabEntry,
+        enriched: VocabEntry | None,
+        btn: ctk.CTkButton,
+    ) -> None:
+        if enriched is None:
+            if btn.winfo_exists():
+                btn.configure(state="normal", text="Không tìm thấy trên Oxford (Thử lại)")
+            return
+        self.index.upsert_enriched_entry(enriched)
+        if self.selected_entry and self.selected_entry.word.casefold() == original.word.casefold():
+            self.selected_entry = enriched
+            self._render_detail_panel(enriched)
 
     def _render_favorites_view(self) -> None:
         for child in self.favorites_scroll.winfo_children():

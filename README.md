@@ -17,7 +17,8 @@ EnglishWords/
 │   ├── config.py             # Đường dẫn và phân giải dữ liệu
 │   ├── models.py             # Dataclass VocabEntry, ValidationReport, QuizQuestion
 │   ├── repository.py         # Đọc/tìm kiếm/thống kê/kiểm tra/xuất dữ liệu
-│   ├── phonetics.py          # Lấy phiên âm IPA từ Oxford Learner's Dictionaries
+│   ├── phonetics.py          # Lấy phiên âm IPA & MP3 từ Oxford Learner's Dictionaries
+│   ├── oxford.py             # Trích xuất đầy đủ nghĩa, ví dụ, từ loại, CEFR từ Oxford (JSONL)
 │   ├── quiz.py               # Sinh câu hỏi và luyện tập từ vựng
 │   ├── speech.py             # Phát âm offline (macOS `say`, Linux `espeak`, fallback `pyttsx3`)
 │   ├── favorites.py          # Lưu từ yêu thích, lịch sử tra cứu, theme & tốc độ đọc
@@ -80,6 +81,9 @@ pip install -r requirements.txt
 
 # Lấy phiên âm IPA
 .venv/bin/python GetPhonetics.py --word accommodate
+
+# Trích xuất đầy đủ nghĩa tiếng Anh, ví dụ, từ loại & CEFR từ Oxford vào data/enriched/
+.venv/bin/python vocab_tool.py enrich --dataset essential3000 --limit 20 --delay 0.25
 ```
 
 ## Chạy kiểm thử

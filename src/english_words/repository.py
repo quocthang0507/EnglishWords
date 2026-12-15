@@ -193,6 +193,42 @@ def iter_wordlist_file(
             )
 
 
+def iter_enriched_file(path: str | Path, dataset_name: str = "") -> Iterator[VocabEntry]:
+    """Stream enriched JSONL records (`data/enriched/<dataset>.jsonl`) line-by-line."""
+    file_path = Path(path)
+    fallback_ds = dataset_name or file_path.stem
+    with open(file_path, encoding="utf-8") as f:
+        for idx, raw_line in enumerate(f, 1):
+            stripped = raw_line.strip()
+            if not stripped:
+                continue
+            try:
+                rec = json.loads(stripped)
+            except json.JSONDecodeError:
+                continue
+            word = str(rec.get("word") or "").strip()
+            if not word:
+                continue
+            senses_raw = rec.get("senses")
+            senses = list(senses_raw) if isinstance(senses_raw, list) else []
+            yield VocabEntry(
+                word=word,
+                phonetics_uk=str(rec.get("phonetics_uk") or ""),
+                phonetics_us=str(rec.get("phonetics_us") or ""),
+                meaning=str(rec.get("meaning") or ""),
+                dataset=str(rec.get("dataset") or fallback_ds),
+                category=str(rec.get("category") or ""),
+                extra=str(rec.get("extra") or ""),
+                line_number=int(rec.get("line_number") or idx),
+                pos=str(rec.get("pos") or ""),
+                cefr=str(rec.get("cefr") or ""),
+                inflections=str(rec.get("inflections") or ""),
+                audio_uk=str(rec.get("audio_uk") or ""),
+                audio_us=str(rec.get("audio_us") or ""),
+                senses=senses,
+            )
+
+
 def iter_dataset(
     dataset: str,
     base_dir: str | Path = PROJECT_ROOT,
