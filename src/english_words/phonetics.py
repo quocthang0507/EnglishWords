@@ -81,6 +81,69 @@ def extract_phonetics_from_html(html: str) -> list[str]:
     return parser.phonetics
 
 
+class _AudioURLHTMLParser(HTMLParser):
+    """Extract first UK and US `data-src-mp3` URLs from Oxford dictionary HTML."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.urls: dict[str, str] = {}
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        attr_dict = dict(attrs)
+        mp3_url = (attr_dict.get("data-src-mp3") or "").strip()
+        if not mp3_url:
+            return
+        classes = (attr_dict.get("class") or "").split()
+        if "pron-uk" in classes and "uk" not in self.urls:
+            self.urls["uk"] = mp3_url
+        elif "pron-us" in classes and "us" not in self.urls:
+            self.urls["us"] = mp3_url
+
+
+def extract_audio_urls_from_html(html: str) -> dict[str, str]:
+    """Parse Oxford HTML and return available `{'uk': mp3_url, 'us': mp3_url}`."""
+    parser = _AudioURLHTMLParser()
+    parser.feed(html)
+    parser.close()
+    return parser.urls
+
+
+def get_oxford_audio_urls(word: str, timeout: float = 8.0) -> dict[str, str]:
+    """Fetch an Oxford Learner's Dictionaries page and extract UK/US MP3 URLs."""
+    if not word.strip():
+        return {}
+    req = urllib.request.Request(getAPI(word), headers={"User-Agent": DEFAULT_USER_AGENT})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as response:
+            content = response.read().decode("utf-8", errors="replace")
+    except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError, OSError):
+        return {}
+    return extract_audio_urls_from_html(content)
+
+
+def download_audio_file(url: str, dest: str | Path, timeout: float = 10.0) -> bool:
+    """Download an audio file atomically into `dest`. Returns True on success."""
+    dest_path = Path(dest)
+    dest_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = dest_path.with_suffix(dest_path.suffix + ".tmp")
+    req = urllib.request.Request(url, headers={"User-Agent": DEFAULT_USER_AGENT})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as response:
+            data = response.read()
+        if not data:
+            return False
+        tmp_path.write_bytes(data)
+        tmp_path.replace(dest_path)
+        return True
+    except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError, OSError):
+        if tmp_path.exists():
+            try:
+                tmp_path.unlink()
+            except OSError:
+                pass
+        return False
+
+
 def lookup(filename: str | Path, word: str, exact: bool = False) -> str:
     """Look up a word in a vocabulary file and return the first matching line."""
     target = word.strip()

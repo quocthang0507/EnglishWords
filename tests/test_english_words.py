@@ -331,6 +331,7 @@ class TestNewPackageModules(unittest.TestCase):
             store.add_history("ability")  # moves to front without duplicate
             store.theme = "Dark"
             store.speech_speed = 0.75
+            store.prefer_oxford = False
             store.save()
 
             reloaded = UserStateStore(path=state_path)
@@ -338,6 +339,7 @@ class TestNewPackageModules(unittest.TestCase):
             self.assertEqual(reloaded.history, ["ability", "accommodate"])
             self.assertEqual(reloaded.theme, "Dark")
             self.assertEqual(reloaded.speech_speed, 0.75)
+            self.assertFalse(reloaded.prefer_oxford)
             self.assertFalse(reloaded.toggle_favorite("accommodate"))
             self.assertFalse(reloaded.is_favorite("accommodate"))
 
@@ -364,6 +366,88 @@ class TestNewPackageModules(unittest.TestCase):
         engine._proc = fake_proc
         engine.stop()
         fake_proc.terminate.assert_called_once()
+
+    def test_speech_engine_afplay_command_cache_and_fallback(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            engine = SpeechEngine(cache_dir=tmp)
+            engine._afplay_path = "/usr/bin/afplay"
+            engine._say_path = "/usr/bin/say"
+
+            cmd = engine.build_afplay_command("/tmp/test.mp3", speed=1.25)
+            self.assertEqual(cmd, ["/usr/bin/afplay", "-r", "1.25", "-q", "1", "/tmp/test.mp3"])
+            self.assertEqual(engine.build_afplay_command("/tmp/test.mp3", speed=5.0)[2], "2.00")
+
+            # 1) Cache hit plays local MP3 without fetching Oxford
+            cached = engine.get_cached_audio_path("schedule", "uk")
+            cached.parent.mkdir(parents=True, exist_ok=True)
+            cached.write_bytes(b"ID3fake")
+
+            statuses: list[str] = []
+            done_event = __import__("threading").Event()
+            fake_popen_proc = mock.MagicMock()
+            fake_popen_proc.wait.return_value = 0
+
+            with (
+                mock.patch("subprocess.Popen", return_value=fake_popen_proc) as popen_mock,
+                mock.patch("english_words.phonetics.get_oxford_audio_urls") as ox_mock,
+            ):
+                engine.speak(
+                    "schedule",
+                    accent="uk",
+                    speed=1.0,
+                    prefer_oxford=True,
+                    on_status=statuses.append,
+                    on_done=lambda _ok, _err: done_event.set(),
+                )
+                self.assertTrue(done_event.wait(timeout=3))
+                ox_mock.assert_not_called()
+                self.assertIn("oxford_cache", statuses)
+                self.assertIn(str(cached), popen_mock.call_args[0][0])
+
+            # 2) Cache miss fetches Oxford URL, downloads MP3, and plays it
+            done_event.clear()
+            statuses.clear()
+            us_cached = engine.get_cached_audio_path("accommodate", "us")
+
+            def fake_download(_url: str, dest: Path) -> bool:
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.write_bytes(b"MP3DATA")
+                return True
+
+            with (
+                mock.patch("subprocess.Popen", return_value=fake_popen_proc) as popen_mock,
+                mock.patch(
+                    "english_words.phonetics.get_oxford_audio_urls",
+                    return_value={"us": "https://example.com/accommodate_us.mp3"},
+                ),
+                mock.patch("english_words.phonetics.download_audio_file", side_effect=fake_download),
+            ):
+                engine.speak(
+                    "accommodate",
+                    accent="us",
+                    prefer_oxford=True,
+                    on_status=statuses.append,
+                    on_done=lambda _ok, _err: done_event.set(),
+                )
+                self.assertTrue(done_event.wait(timeout=3))
+                self.assertEqual(statuses, ["loading_oxford", "oxford"])
+                self.assertTrue(us_cached.exists())
+                self.assertIn(str(us_cached), popen_mock.call_args[0][0])
+
+            # 3) Fallback to `say` when prefer_oxford=False
+            done_event.clear()
+            statuses.clear()
+            with mock.patch("subprocess.Popen", return_value=fake_popen_proc) as popen_mock:
+                engine.speak(
+                    "hello",
+                    accent="uk",
+                    prefer_oxford=False,
+                    on_status=statuses.append,
+                    on_done=lambda _ok, _err: done_event.set(),
+                )
+                self.assertTrue(done_event.wait(timeout=3))
+                self.assertEqual(statuses, ["tts"])
+                self.assertEqual(popen_mock.call_args[0][0][0], "/usr/bin/say")
 
 
 if __name__ == "__main__":

@@ -19,6 +19,7 @@ class UserStateStore:
         self.history: list[str] = []
         self.theme: str = "System"
         self.speech_speed: float = 1.0
+        self.prefer_oxford: bool = True
         self.load()
 
     def load(self) -> None:
@@ -41,6 +42,9 @@ class UserStateStore:
             speed = data.get("speech_speed")
             if isinstance(speed, (int, float)) and 0.5 <= float(speed) <= 2.0:
                 self.speech_speed = float(speed)
+            pref_ox = data.get("prefer_oxford")
+            if isinstance(pref_ox, bool):
+                self.prefer_oxford = pref_ox
 
     def save(self) -> None:
         payload = {
@@ -48,6 +52,7 @@ class UserStateStore:
             "history": self.history[:MAX_HISTORY_ITEMS],
             "theme": self.theme,
             "speech_speed": self.speech_speed,
+            "prefer_oxford": self.prefer_oxford,
         }
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)

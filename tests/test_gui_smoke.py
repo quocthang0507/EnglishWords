@@ -40,6 +40,8 @@ class TestGuiSmoke(unittest.TestCase):
 
             try:
                 app.update_idletasks()
+                self.assertTrue(callable(app.state))
+                self.assertIsInstance(app.state(), str)
                 self.assertGreater(len(app.entries), 5000)
 
                 # Search & select
@@ -49,11 +51,15 @@ class TestGuiSmoke(unittest.TestCase):
                 app.select_entry(app.filtered_entries[0], 0)
                 self.assertEqual(app.selected_entry.word, "accommodate")
 
-                # Toggle favorite & speak
+                # Toggle favorite & speak UK/US + Oxford toggle
                 app._toggle_current_favorite()
                 self.assertTrue(state_store.is_favorite("accommodate"))
-                app._speak_selected_default()
-                speech.speak.assert_called()
+                app._speak_entry(app.selected_entry, "uk")
+                app._speak_entry(app.selected_entry, "us")
+                self.assertEqual(speech.speak.call_count, 2)
+                app.oxford_var.set(False)
+                app._on_oxford_toggle()
+                self.assertFalse(state_store.prefer_oxford)
 
                 # Switch across all tabs cleanly
                 for view_name in ("favorites", "quiz", "stats", "dictionary"):

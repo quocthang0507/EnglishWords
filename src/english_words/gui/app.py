@@ -51,10 +51,10 @@ class DictionaryApp(ctk.CTk):
         super().__init__()
 
         self.base_dir = Path(base_dir)
-        self.state = state_store or UserStateStore()
+        self.user_state = state_store or UserStateStore()
         self.speech = speech_engine or SpeechEngine()
 
-        ctk.set_appearance_mode(self.state.theme)
+        ctk.set_appearance_mode(self.user_state.theme)
         ctk.set_default_color_theme("blue")
 
         self.title("EnglishWords — Từ điển Anh–Việt & Luyện từ vựng")
@@ -77,6 +77,7 @@ class DictionaryApp(ctk.CTk):
         self.selected_index: int = -1
         self._search_after_id: str | None = None
         self._copy_after_id: str | None = None
+        self._speech_status_label: ctk.CTkLabel | None = None
         self._row_buttons: list[ctk.CTkFrame] = []
         self._word_of_day: VocabEntry | None = self._pick_word_of_day()
 
@@ -173,7 +174,7 @@ class DictionaryApp(ctk.CTk):
             anchor="w",
         ).pack(fill="x", pady=(0, 4))
         default_speed_label = next(
-            (k for k, v in SPEED_OPTIONS.items() if abs(v - self.state.speech_speed) < 0.05),
+            (k for k, v in SPEED_OPTIONS.items() if abs(v - self.user_state.speech_speed) < 0.05),
             "Chuẩn (1.0x)",
         )
         self.speed_var = ctk.StringVar(value=default_speed_label)
@@ -194,7 +195,7 @@ class DictionaryApp(ctk.CTk):
             text_color=theme.TEXT_MUTED,
             anchor="w",
         ).pack(fill="x", pady=(0, 4))
-        self.theme_var = ctk.StringVar(value=self.state.theme)
+        self.theme_var = ctk.StringVar(value=self.user_state.theme)
         self.theme_menu = ctk.CTkSegmentedButton(
             controls,
             values=["System", "Light", "Dark"],
@@ -202,7 +203,17 @@ class DictionaryApp(ctk.CTk):
             font=(self._font, 11),
             command=self._on_theme_change,
         )
-        self.theme_menu.pack(fill="x")
+        self.theme_menu.pack(fill="x", pady=(0, 12))
+
+        self.oxford_var = ctk.BooleanVar(value=self.user_state.prefer_oxford)
+        self.oxford_switch = ctk.CTkSwitch(
+            controls,
+            text="Giọng chuẩn Oxford",
+            variable=self.oxford_var,
+            font=(self._font, 12),
+            command=self._on_oxford_toggle,
+        )
+        self.oxford_switch.pack(fill="x")
 
         # Main workspace container
         self.content_area = ctk.CTkFrame(self, fg_color="transparent")
@@ -512,13 +523,17 @@ class DictionaryApp(ctk.CTk):
             self._render_stats_view()
 
     def _on_speed_change(self, label: str) -> None:
-        self.state.speech_speed = SPEED_OPTIONS.get(label, 1.0)
-        self.state.save()
+        self.user_state.speech_speed = SPEED_OPTIONS.get(label, 1.0)
+        self.user_state.save()
 
     def _on_theme_change(self, mode: str) -> None:
-        self.state.theme = mode
-        self.state.save()
+        self.user_state.theme = mode
+        self.user_state.save()
         ctk.set_appearance_mode(mode)
+
+    def _on_oxford_toggle(self) -> None:
+        self.user_state.prefer_oxford = bool(self.oxford_var.get())
+        self.user_state.save()
 
     def _schedule_search(self) -> None:
         if self._search_after_id is not None:
@@ -556,10 +571,10 @@ class DictionaryApp(ctk.CTk):
             self.list_header_label.configure(text="Kết quả tìm kiếm")
         else:
             self.visible_limit = PAGE_SIZE
-            if ds_code == "all" and self.state.history:
+            if ds_code == "all" and self.user_state.history:
                 recent: list[VocabEntry] = []
                 seen: set[int] = set()
-                for w in self.state.history:
+                for w in self.user_state.history:
                     found = self._entry_by_word.get(w.casefold())
                     if found is not None and id(found) not in seen:
                         recent.append(found)
@@ -680,16 +695,40 @@ class DictionaryApp(ctk.CTk):
         self.selected_entry = entry
         self.selected_index = index
         if record_history:
-            self.state.add_history(entry.word)
+            self.user_state.add_history(entry.word)
         self._render_results_list()
         self._render_detail_panel(entry)
+
+    def _schedule_speech_status(self, status: str, accent: str) -> None:
+        accent_tag = accent.upper()
+        messages = {
+            "loading_oxford": f"⏳ Đang tải giọng chuẩn Oxford ({accent_tag})...",
+            "oxford_cache": f"🔊 Giọng chuẩn Oxford ({accent_tag}) · Đã lưu cache",
+            "oxford": f"🔊 Giọng chuẩn Oxford ({accent_tag})",
+            "tts": f"🔊 Giọng hệ thống ({accent_tag})",
+        }
+        msg = messages.get(status, "")
+        try:
+            self.after(0, lambda m=msg: self._set_speech_status(m))
+        except Exception:
+            pass
+
+    def _set_speech_status(self, message: str) -> None:
+        if self._speech_status_label is not None and self._speech_status_label.winfo_exists():
+            self._speech_status_label.configure(text=message)
 
     def _speak_entry(self, entry: VocabEntry, accent: str) -> None:
         text = entry.word
         if entry.dataset == "vi-en" and accent != "vi":
             # In vi-en, `word` is Vietnamese and `meaning` is English
             text = entry.meaning
-        self.speech.speak(text, accent=accent, speed=self.state.speech_speed)
+        self.speech.speak(
+            text,
+            accent=accent,
+            speed=self.user_state.speech_speed,
+            prefer_oxford=self.user_state.prefer_oxford,
+            on_status=lambda st, acc=accent: self._schedule_speech_status(st, acc),
+        )
 
     def _speak_selected_default(self) -> None:
         if self.selected_entry is not None:
@@ -701,7 +740,7 @@ class DictionaryApp(ctk.CTk):
 
     def _toggle_current_favorite(self) -> None:
         if self.selected_entry is not None:
-            self.state.toggle_favorite(self.selected_entry.word)
+            self.user_state.toggle_favorite(self.selected_entry.word)
             self._render_detail_panel(self.selected_entry)
 
     def _copy_entry(self, entry: VocabEntry, status_label: ctk.CTkLabel) -> None:
@@ -783,9 +822,21 @@ class DictionaryApp(ctk.CTk):
                 btns.pack(fill="x", padx=16, pady=(0, 14))
                 ctk.CTkButton(
                     btns,
-                    text="🔊 Nghe US",
-                    width=110,
+                    text="🔊 UK",
+                    width=88,
                     height=32,
+                    command=lambda w=wotd: self._speak_entry(w, "uk"),
+                ).pack(side="left", padx=(0, 6))
+                ctk.CTkButton(
+                    btns,
+                    text="🔊 US",
+                    width=88,
+                    height=32,
+                    fg_color=theme.BG_CARD,
+                    text_color=theme.TEXT_PRIMARY,
+                    hover_color=theme.BG_HOVER,
+                    border_width=1,
+                    border_color=theme.BORDER_SUBTLE,
                     command=lambda w=wotd: self._speak_entry(w, "us"),
                 ).pack(side="left", padx=(0, 8))
                 ctk.CTkButton(
@@ -907,7 +958,7 @@ class DictionaryApp(ctk.CTk):
                 command=lambda e=entry: self._speak_entry(e, "us"),
             ).pack(side="left", padx=(0, 8))
 
-        is_fav = self.state.is_favorite(entry.word)
+        is_fav = self.user_state.is_favorite(entry.word)
         ctk.CTkButton(
             actions,
             text="★ Đã lưu" if is_fav else "☆ Lưu từ",
@@ -923,13 +974,24 @@ class DictionaryApp(ctk.CTk):
             command=self._toggle_current_favorite,
         ).pack(side="left", padx=(0, 8))
 
+        status_row = ctk.CTkFrame(container, fg_color="transparent")
+        status_row.pack(fill="x", pady=(0, 6))
+        self._speech_status_label = ctk.CTkLabel(
+            status_row,
+            text="",
+            font=(self._font, 12),
+            text_color=theme.TEXT_MUTED,
+            anchor="w",
+        )
+        self._speech_status_label.pack(side="left")
         copy_status = ctk.CTkLabel(
-            container,
+            status_row,
             text="",
             font=(self._font, 12),
             text_color=theme.SUCCESS,
-            anchor="w",
+            anchor="e",
         )
+        copy_status.pack(side="right")
         ctk.CTkButton(
             actions,
             text="📋 Sao chép",
@@ -944,7 +1006,6 @@ class DictionaryApp(ctk.CTk):
             border_color=theme.BORDER_SUBTLE,
             command=lambda e=entry, lbl=copy_status: self._copy_entry(e, lbl),
         ).pack(side="left")
-        copy_status.pack(fill="x", pady=(0, 6))
 
         # Irregular verb conjugation card
         if entry.extra:
@@ -1062,7 +1123,7 @@ class DictionaryApp(ctk.CTk):
         for child in self.favorites_scroll.winfo_children():
             child.destroy()
 
-        fav_words = self.state.favorites
+        fav_words = self.user_state.favorites
         self.fav_title_label.configure(text=f"Từ vựng yêu thích ({len(fav_words)})")
 
         if not fav_words:
@@ -1110,11 +1171,33 @@ class DictionaryApp(ctk.CTk):
             btn_box.grid(row=0, column=1, rowspan=2, padx=12, pady=8)
             ctk.CTkButton(
                 btn_box,
-                text="🔊",
-                width=36,
+                text="🔊 UK",
+                width=52,
                 height=32,
-                command=lambda w=word: self.speech.speak(w, accent="us", speed=self.state.speech_speed),
-            ).pack(side="left", padx=4)
+                command=lambda w=word: self.speech.speak(
+                    w,
+                    accent="uk",
+                    speed=self.user_state.speech_speed,
+                    prefer_oxford=self.user_state.prefer_oxford,
+                ),
+            ).pack(side="left", padx=3)
+            ctk.CTkButton(
+                btn_box,
+                text="🔊 US",
+                width=52,
+                height=32,
+                fg_color=theme.BG_CARD,
+                text_color=theme.TEXT_PRIMARY,
+                hover_color=theme.BG_HOVER,
+                border_width=1,
+                border_color=theme.BORDER_SUBTLE,
+                command=lambda w=word: self.speech.speak(
+                    w,
+                    accent="us",
+                    speed=self.user_state.speech_speed,
+                    prefer_oxford=self.user_state.prefer_oxford,
+                ),
+            ).pack(side="left", padx=3)
             if entry is not None:
                 ctk.CTkButton(
                     btn_box,
@@ -1144,7 +1227,7 @@ class DictionaryApp(ctk.CTk):
         self.select_entry(entry)
 
     def _remove_favorite(self, word: str) -> None:
-        self.state.toggle_favorite(word)
+        self.user_state.toggle_favorite(word)
         self._render_favorites_view()
 
     def _start_favorites_quiz(self) -> None:
@@ -1157,7 +1240,7 @@ class DictionaryApp(ctk.CTk):
         if label == "⭐ Yêu thích":
             return [
                 self._entry_by_word[w.casefold()]
-                for w in self.state.favorites
+                for w in self.user_state.favorites
                 if w.casefold() in self._entry_by_word
             ]
         for disp, code in DATASET_FILTER_OPTIONS:
@@ -1258,14 +1341,29 @@ class DictionaryApp(ctk.CTk):
                 font=(self._mono, 13),
                 text_color=theme.TEXT_MUTED,
             ).pack(padx=20, pady=(0, 10))
+        quiz_speak_row = ctk.CTkFrame(prompt_card, fg_color="transparent")
+        quiz_speak_row.pack(pady=(4, 18))
         ctk.CTkButton(
-            prompt_card,
-            text="🔊 Nghe phát âm",
-            width=140,
+            quiz_speak_row,
+            text="🔊 Nghe UK",
+            width=115,
             height=32,
             corner_radius=8,
+            command=lambda e=q.entry: self._speak_entry(e, "uk"),
+        ).pack(side="left", padx=5)
+        ctk.CTkButton(
+            quiz_speak_row,
+            text="🔊 Nghe US",
+            width=115,
+            height=32,
+            corner_radius=8,
+            fg_color=theme.BG_CARD,
+            text_color=theme.TEXT_PRIMARY,
+            hover_color=theme.BG_HOVER,
+            border_width=1,
+            border_color=theme.BORDER_SUBTLE,
             command=lambda e=q.entry: self._speak_entry(e, "us"),
-        ).pack(pady=(4, 18))
+        ).pack(side="left", padx=5)
 
         if q.choices:
             # Multiple choice buttons
@@ -1437,11 +1535,23 @@ class DictionaryApp(ctk.CTk):
                 ).pack(side="left", padx=14, pady=10, fill="x", expand=True)
                 ctk.CTkButton(
                     row,
-                    text="🔊",
-                    width=36,
+                    text="🔊 US",
+                    width=54,
                     height=30,
+                    fg_color=theme.BG_CARD,
+                    text_color=theme.TEXT_PRIMARY,
+                    hover_color=theme.BG_HOVER,
+                    border_width=1,
+                    border_color=theme.BORDER_SUBTLE,
                     command=lambda e=q.entry: self._speak_entry(e, "us"),
-                ).pack(side="right", padx=10, pady=8)
+                ).pack(side="right", padx=(4, 10), pady=8)
+                ctk.CTkButton(
+                    row,
+                    text="🔊 UK",
+                    width=54,
+                    height=30,
+                    command=lambda e=q.entry: self._speak_entry(e, "uk"),
+                ).pack(side="right", padx=4, pady=8)
 
     def _render_stats_view(self) -> None:
         for child in self.stats_kpi_frame.winfo_children():
@@ -1459,7 +1569,7 @@ class DictionaryApp(ctk.CTk):
             ("Tổng mục từ", f"{total_words:,}"),
             ("Bộ dữ liệu", f"{sum(1 for v in by_dataset.values() if v)}"),
             ("Có phiên âm IPA", f"{total_ipa:,}"),
-            ("Từ yêu thích", f"{len(self.state.favorites):,}"),
+            ("Từ yêu thích", f"{len(self.user_state.favorites):,}"),
         ]
         for idx, (label, val) in enumerate(kpis):
             card = ctk.CTkFrame(

@@ -51,7 +51,7 @@ pip install -r requirements.txt
 
 **Tính năng nổi bật của GUI:**
 - **Tra từ tức thì**: Tìm kiếm trực tiếp theo từ tiếng Anh hoặc nghĩa tiếng Việt (có lọc theo bộ từ và khớp chính xác), gợi ý từ mỗi ngày, lịch sử tra cứu và đối chiếu nghĩa ở các bộ từ khác.
-- **Phát âm offline UK / US / Tiếng Việt**: Hỗ trợ chọn tốc độ đọc (`0.75x`, `1.0x`, `1.25x`), dùng giọng bản địa trên macOS (`Daniel` UK, `Samantha` US, `Linh` Việt) hoặc `espeak`/`pyttsx3` trên hệ điều hành khác.
+- **Phát âm chuẩn UK / US (Oxford + Offline TTS)**: Ưu tiên phát âm thu âm chuẩn UK/US từ Oxford Learner's Dictionaries (tự động lưu cache vào `~/.english_words_audio_cache` để nghe lại offline), tự động chuyển sang giọng hệ thống (`Daniel` UK, `Samantha` US, `Linh` Việt trên macOS hoặc `espeak`/`pyttsx3`) khi ngoại tuyến hoặc với cụm từ dài. Có nút bật/tắt **Giọng chuẩn Oxford** và chỉnh tốc độ đọc (`0.75x`, `1.0x`, `1.25x`).
 - **Yêu thích & Luyện tập**: Lưu từ vựng yêu thích, ôn tập theo chế độ **Trắc nghiệm** hoặc **Flashcard** (hỗ trợ cả 2 chiều Anh → Việt / Việt → Anh).
 - **Giao diện Dark / Light / System**: Phím tắt `⌘K`/`Ctrl+K` (tìm nhanh), `↑`/`↓` (chọn từ), `Enter` (phát âm), `⌘S`/`Ctrl+S` (lưu từ).
 
