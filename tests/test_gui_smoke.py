@@ -16,6 +16,7 @@ if str(SRC_DIR) not in sys.path:
 from english_words.favorites import UserStateStore  # noqa: E402
 from english_words.gui import theme  # noqa: E402
 from english_words.gui.app import DictionaryApp  # noqa: E402
+from english_words.learning import LearningStore  # noqa: E402
 from english_words.speech import SpeechEngine  # noqa: E402
 
 
@@ -27,12 +28,14 @@ class TestGuiSmoke(unittest.TestCase):
     def test_dictionary_app_lifecycle_and_interactions(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             state_store = UserStateStore(path=Path(tmp) / "state.json")
+            learning_store = LearningStore(path=Path(tmp) / "learning.json")
             speech = mock.MagicMock(spec=SpeechEngine)
             try:
                 app = DictionaryApp(
                     base_dir=REPO_ROOT,
                     state_store=state_store,
                     speech_engine=speech,
+                    learning_store=learning_store,
                 )
             except Exception as exc:
                 self.skipTest(f"Tk display not available in this environment: {exc}")
@@ -65,10 +68,24 @@ class TestGuiSmoke(unittest.TestCase):
                 app._on_oxford_toggle()
                 self.assertFalse(state_store.prefer_oxford)
 
-                # Switch across all tabs cleanly
-                for view_name in ("favorites", "quiz", "stats", "dictionary"):
+                # Enroll in SRS & save note
+                app._toggle_srs_enroll(app.selected_entry)
+                self.assertTrue(learning_store.is_enrolled("accommodate"))
+                learning_store.set_note("accommodate", "mẹo nhớ")
+                self.assertEqual(learning_store.get_note("accommodate"), "mẹo nhớ")
+
+                # Switch across all tabs including learning
+                for view_name in ("learning", "favorites", "quiz", "stats", "dictionary"):
                     app.show_view(view_name)
                     app.update_idletasks()
+
+                # Start Dictation & Cloze quiz modes cleanly
+                app.show_view("quiz")
+                for mode_lbl in ("Nghe & Viết", "Điền từ"):
+                    app.quiz_mode_var.set(mode_lbl)
+                    app._start_quiz()
+                    app.update_idletasks()
+                    self.assertGreaterEqual(len(app._quiz_questions), 1)
             finally:
                 app.destroy()
 

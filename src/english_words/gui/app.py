@@ -5,6 +5,7 @@ from __future__ import annotations
 import random
 import threading
 from pathlib import Path
+from tkinter import filedialog
 from typing import Sequence
 
 import customtkinter as ctk
@@ -13,10 +14,13 @@ from .. import oxford as oxford_mod
 from ..config import ALL_DATASETS, DATASET_DISPLAY_NAMES, PROJECT_ROOT, WORDLIST_DATASET
 from ..favorites import UserStateStore
 from ..index import VocabIndex
+from ..learning import LearningStore, build_cloze_prompt, build_word_hint
 from ..models import QuizQuestion, VocabEntry
 from ..quiz import generate_quiz_questions
+from ..repository import export_entries
 from ..speech import SpeechEngine
 from . import theme
+from .learning_view import LearningView
 
 PAGE_SIZE = 100
 SPEED_OPTIONS = {
@@ -46,12 +50,14 @@ class DictionaryApp(ctk.CTk):
         base_dir: str | Path = PROJECT_ROOT,
         state_store: UserStateStore | None = None,
         speech_engine: SpeechEngine | None = None,
+        learning_store: LearningStore | None = None,
     ) -> None:
         super().__init__()
 
         self.base_dir = Path(base_dir)
         self.user_state = state_store or UserStateStore()
         self.speech = speech_engine or SpeechEngine()
+        self.learning = learning_store or LearningStore()
 
         ctk.set_appearance_mode(self.user_state.theme)
         ctk.set_default_color_theme("blue")
@@ -86,6 +92,8 @@ class DictionaryApp(ctk.CTk):
         self._quiz_missed: list[QuizQuestion] = []
         self._quiz_answered: bool = False
         self._quiz_revealed: bool = False
+        self._quiz_mode_code: str = "mc"
+        self._quiz_cloze_full: str = ""
 
         self._build_layout()
         self._bind_shortcuts()
@@ -135,6 +143,7 @@ class DictionaryApp(ctk.CTk):
         self.nav_buttons: dict[str, ctk.CTkButton] = {}
         nav_items = [
             ("dictionary", "🔍  Tra từ"),
+            ("learning", "🎓  Học mỗi ngày"),
             ("favorites", "⭐  Yêu thích"),
             ("quiz", "🎯  Luyện tập"),
             ("stats", "📊  Thống kê"),
@@ -216,6 +225,16 @@ class DictionaryApp(ctk.CTk):
 
         self.views: dict[str, ctk.CTkFrame] = {}
         self._build_dictionary_view()
+        self.learning_view = LearningView(
+            self.content_area,
+            index=self.index,
+            learning_store=self.learning,
+            user_state=self.user_state,
+            speak_fn=self._speak_entry,
+            font_family=self._font,
+            mono_family=self._mono,
+        )
+        self.views["learning"] = self.learning_view
         self._build_favorites_view()
         self._build_quiz_view()
         self._build_stats_view()
@@ -361,6 +380,21 @@ class DictionaryApp(ctk.CTk):
         )
         self.fav_title_label.grid(row=0, column=0, padx=18, pady=14, sticky="w")
 
+        self.fav_export_btn = ctk.CTkButton(
+            header,
+            text="📤 Xuất Anki / CSV",
+            height=34,
+            corner_radius=8,
+            fg_color=theme.BG_CARD_ALT,
+            text_color=theme.TEXT_PRIMARY,
+            hover_color=theme.BG_HOVER,
+            border_width=1,
+            border_color=theme.BORDER_SUBTLE,
+            font=(self._font, 13, "bold"),
+            command=self._export_favorites,
+        )
+        self.fav_export_btn.grid(row=0, column=1, padx=(0, 8), pady=14)
+
         self.fav_quiz_btn = ctk.CTkButton(
             header,
             text="🎯 Luyện tập từ đã lưu",
@@ -369,7 +403,7 @@ class DictionaryApp(ctk.CTk):
             font=(self._font, 13, "bold"),
             command=self._start_favorites_quiz,
         )
-        self.fav_quiz_btn.grid(row=0, column=1, padx=16, pady=14)
+        self.fav_quiz_btn.grid(row=0, column=2, padx=(0, 16), pady=14)
 
         self.favorites_scroll = ctk.CTkScrollableFrame(
             frame,
@@ -418,7 +452,7 @@ class DictionaryApp(ctk.CTk):
         self.quiz_mode_var = ctk.StringVar(value="Trắc nghiệm")
         ctk.CTkSegmentedButton(
             setup,
-            values=["Trắc nghiệm", "Flashcard"],
+            values=["Trắc nghiệm", "Flashcard", "Nghe & Viết", "Điền từ"],
             variable=self.quiz_mode_var,
             font=(self._font, 12),
         ).pack(side="left", padx=6, pady=12)
@@ -512,6 +546,8 @@ class DictionaryApp(ctk.CTk):
 
         if name == "favorites":
             self._render_favorites_view()
+        elif name == "learning":
+            self.learning_view.refresh_dashboard()
         elif name == "stats":
             self._render_stats_view()
 
@@ -746,6 +782,26 @@ class DictionaryApp(ctk.CTk):
         if self.selected_entry is not None:
             self.user_state.toggle_favorite(self.selected_entry.word)
             self._render_detail_panel(self.selected_entry)
+
+    def _toggle_srs_enroll(self, entry: VocabEntry) -> None:
+        if not self.learning.is_enrolled(entry.word):
+            self.learning.enroll(entry.word, dataset=entry.dataset)
+        else:
+            self.learning.record_review(entry.word, 4, dataset=entry.dataset)
+        self._render_detail_panel(entry)
+
+    def _save_entry_note(
+        self,
+        entry: VocabEntry,
+        var: ctk.StringVar,
+        status_label: ctk.CTkLabel,
+    ) -> None:
+        self.learning.set_note(entry.word, var.get())
+        status_label.configure(text="Đã lưu ghi chú!")
+        self.after(
+            1800,
+            lambda: status_label.configure(text="") if status_label.winfo_exists() else None,
+        )
 
     def _copy_entry(self, entry: VocabEntry, status_label: ctk.CTkLabel) -> None:
         parts = [entry.word]
@@ -1015,6 +1071,25 @@ class DictionaryApp(ctk.CTk):
             command=self._toggle_current_favorite,
         ).pack(side="left", padx=(0, 8))
 
+        srs_card = self.learning.get_card(entry.word)
+        srs_label = (
+            f"✓ SRS ({srs_card.mastery})" if srs_card is not None else "🎓 Học SRS"
+        )
+        ctk.CTkButton(
+            actions,
+            text=srs_label,
+            height=36,
+            width=110,
+            corner_radius=10,
+            font=(self._font, 12, "bold"),
+            fg_color=theme.SUCCESS_BG if srs_card is not None else theme.BG_CARD_ALT,
+            text_color=theme.SUCCESS if srs_card is not None else theme.TEXT_PRIMARY,
+            hover_color=theme.BG_HOVER,
+            border_width=1,
+            border_color=theme.SUCCESS if srs_card is not None else theme.BORDER_SUBTLE,
+            command=lambda e=entry: self._toggle_srs_enroll(e),
+        ).pack(side="left", padx=(0, 8))
+
         status_row = ctk.CTkFrame(container, fg_color="transparent")
         status_row.pack(fill="x", pady=(0, 6))
         self._speech_status_label = ctk.CTkLabel(
@@ -1179,6 +1254,53 @@ class DictionaryApp(ctk.CTk):
                 command=lambda e=entry, b=fetch_btn: self._fetch_oxford_details(e, b)
             )
             fetch_btn.pack(anchor="w", pady=(0, 16))
+
+        # Personal note card
+        note_card = ctk.CTkFrame(
+            container,
+            fg_color=theme.BG_CARD_ALT,
+            corner_radius=12,
+            border_width=1,
+            border_color=theme.BORDER_SUBTLE,
+        )
+        note_card.pack(fill="x", pady=(0, 16))
+        note_top = ctk.CTkFrame(note_card, fg_color="transparent")
+        note_top.pack(fill="x", padx=16, pady=(10, 4))
+        ctk.CTkLabel(
+            note_top,
+            text="📝 GHI CHÚ CÁ NHÂN",
+            font=(self._font, 11, "bold"),
+            text_color=theme.TEXT_MUTED,
+            anchor="w",
+        ).pack(side="left")
+        note_status = ctk.CTkLabel(
+            note_top,
+            text="",
+            font=(self._font, 11),
+            text_color=theme.SUCCESS,
+            anchor="e",
+        )
+        note_status.pack(side="right")
+
+        note_row = ctk.CTkFrame(note_card, fg_color="transparent")
+        note_row.pack(fill="x", padx=16, pady=(0, 12))
+        note_var = ctk.StringVar(value=self.learning.get_note(entry.word))
+        note_entry = ctk.CTkEntry(
+            note_row,
+            textvariable=note_var,
+            placeholder_text="Thêm mẹo nhớ, ngữ cảnh hoặc ví dụ riêng...",
+            height=34,
+            font=(self._font, 13),
+        )
+        note_entry.pack(side="left", fill="x", expand=True, padx=(0, 8))
+        ctk.CTkButton(
+            note_row,
+            text="Lưu",
+            width=72,
+            height=34,
+            font=(self._font, 12, "bold"),
+            command=lambda e=entry, v=note_var, st=note_status: self._save_entry_note(e, v, st),
+        ).pack(side="right")
 
         # Related meanings across other datasets
         related = self.index.find_related(
@@ -1387,6 +1509,33 @@ class DictionaryApp(ctk.CTk):
         self.show_view("quiz")
         self._start_quiz()
 
+    def _export_favorites(self) -> None:
+        fav_words = self.user_state.favorites
+        if not fav_words:
+            return
+        file_path = filedialog.asksaveasfilename(
+            title="Xuất danh sách từ yêu thích",
+            defaultextension=".txt",
+            filetypes=[
+                ("Anki Deck (.txt)", "*.txt"),
+                ("CSV (.csv)", "*.csv"),
+                ("JSON (.json)", "*.json"),
+            ],
+        )
+        if not file_path:
+            return
+        by_word = self.index.get_by_words(fav_words)
+        entries = [
+            by_word[w.casefold()]
+            for w in fav_words
+            if w.casefold() in by_word
+        ]
+        if not entries:
+            return
+        ext = Path(file_path).suffix.lower()
+        fmt = "csv" if ext == ".csv" else "json" if ext == ".json" else "anki"
+        export_entries(entries, file_path, fmt, dedupe=True)
+
     def _resolve_quiz_pool(self) -> list[VocabEntry]:
         label = self.quiz_ds_var.get()
         if label == "⭐ Yêu thích":
@@ -1409,10 +1558,22 @@ class DictionaryApp(ctk.CTk):
     def _start_quiz(self) -> None:
         pool = self._resolve_quiz_pool()
         count = int(self.quiz_count_var.get().split()[0])
-        mode = "mc" if self.quiz_mode_var.get() == "Trắc nghiệm" else "flashcard"
-        direction = "en-vi" if self.quiz_dir_var.get() == "Anh → Việt" else "vi-en"
+        mode_label = self.quiz_mode_var.get()
+        mode_map = {
+            "Trắc nghiệm": "mc",
+            "Flashcard": "flashcard",
+            "Nghe & Viết": "dictation",
+            "Điền từ": "cloze",
+        }
+        self._quiz_mode_code = mode_map.get(mode_label, "mc")
+        gen_mode = "mc" if self._quiz_mode_code == "mc" else "flashcard"
+        direction = (
+            "vi-en"
+            if self._quiz_mode_code in ("dictation", "cloze")
+            else ("en-vi" if self.quiz_dir_var.get() == "Anh → Việt" else "vi-en")
+        )
 
-        questions = generate_quiz_questions(pool, count=count, mode=mode, direction=direction)
+        questions = generate_quiz_questions(pool, count=count, mode=gen_mode, direction=direction)
         if not questions:
             for child in self.quiz_stage.winfo_children():
                 child.destroy()
@@ -1475,19 +1636,38 @@ class DictionaryApp(ctk.CTk):
             border_color=theme.BORDER_SUBTLE,
         )
         prompt_card.pack(fill="x", pady=(0, 18))
+
+        self._quiz_cloze_full = ""
+        if self._quiz_mode_code == "dictation":
+            prompt_title = "Nghe phát âm và gõ lại từ tiếng Anh:"
+            sub_hint = f"Nghĩa: {q.entry.meaning}"
+        elif self._quiz_mode_code == "cloze":
+            masked, full_ex = build_cloze_prompt(q.entry)
+            self._quiz_cloze_full = full_ex
+            if masked:
+                prompt_title = masked
+                sub_hint = f"Nghĩa: {q.entry.meaning}"
+            else:
+                prompt_title = q.entry.meaning
+                sub_hint = f"Gợi ý: {build_word_hint(q.entry.word)}"
+        else:
+            prompt_title = q.prompt
+            sub_hint = q.hint
+
         ctk.CTkLabel(
             prompt_card,
-            text=q.prompt,
-            font=(self._font, 24, "bold"),
+            text=prompt_title,
+            font=(self._font, 22 if self._quiz_mode_code in ("dictation", "cloze") else 24, "bold"),
             text_color=theme.TEXT_PRIMARY,
             wraplength=640,
         ).pack(padx=20, pady=(20, 6))
-        if q.hint:
+        if sub_hint:
             ctk.CTkLabel(
                 prompt_card,
-                text=q.hint,
-                font=(self._mono, 13),
+                text=sub_hint,
+                font=(self._mono if self._quiz_mode_code not in ("dictation", "cloze") else self._font, 13),
                 text_color=theme.TEXT_MUTED,
+                wraplength=620,
             ).pack(padx=20, pady=(0, 10))
         quiz_speak_row = ctk.CTkFrame(prompt_card, fg_color="transparent")
         quiz_speak_row.pack(pady=(4, 18))
@@ -1513,7 +1693,70 @@ class DictionaryApp(ctk.CTk):
             command=lambda e=q.entry: self._speak_entry(e, "us"),
         ).pack(side="left", padx=5)
 
-        if q.choices:
+        if self._quiz_mode_code == "dictation":
+            self.after(60, lambda e=q.entry: self._speak_entry(e, "us"))
+
+        if self._quiz_mode_code in ("dictation", "cloze"):
+            self._typing_var = ctk.StringVar()
+            self._typing_entry = ctk.CTkEntry(
+                wrap,
+                textvariable=self._typing_var,
+                placeholder_text="Gõ từ tiếng Anh rồi nhấn Enter...",
+                height=44,
+                font=(self._font, 16),
+            )
+            self._typing_entry.pack(fill="x", pady=(0, 10))
+            self._typing_entry.focus_set()
+
+            self._typing_feedback = ctk.CTkLabel(
+                wrap,
+                text="",
+                font=(self._font, 14, "bold"),
+                text_color=theme.TEXT_SECONDARY,
+                wraplength=640,
+                anchor="w",
+            )
+            self._typing_feedback.pack(fill="x", pady=(0, 10))
+
+            btn_row = ctk.CTkFrame(wrap, fg_color="transparent")
+            btn_row.pack(fill="x")
+            self._typing_submit_btn = ctk.CTkButton(
+                btn_row,
+                text="Kiểm tra",
+                width=120,
+                height=38,
+                corner_radius=10,
+                font=(self._font, 14, "bold"),
+                command=self._submit_typing_quiz,
+            )
+            self._typing_submit_btn.pack(side="left", padx=(0, 8))
+            ctk.CTkButton(
+                btn_row,
+                text="💡 Gợi ý",
+                width=95,
+                height=38,
+                corner_radius=10,
+                fg_color=theme.BG_CARD_ALT,
+                text_color=theme.TEXT_PRIMARY,
+                hover_color=theme.BG_HOVER,
+                border_width=1,
+                border_color=theme.BORDER_SUBTLE,
+                command=lambda w=q.entry.word: self._typing_feedback.configure(
+                    text=f"Gợi ý: {build_word_hint(w)}", text_color=theme.AMBER
+                ),
+            ).pack(side="left")
+            self._quiz_next_btn = ctk.CTkButton(
+                btn_row,
+                text="Câu tiếp theo →",
+                height=38,
+                corner_radius=10,
+                font=(self._font, 14, "bold"),
+                state="disabled",
+                command=self._advance_quiz,
+            )
+            self._quiz_next_btn.pack(side="right")
+            self._typing_entry.bind("<Return>", lambda _e: self._on_typing_enter())
+        elif q.choices:
             # Multiple choice buttons
             self._mc_buttons: list[ctk.CTkButton] = []
             for idx, choice in enumerate(q.choices):
@@ -1596,6 +1839,38 @@ class DictionaryApp(ctk.CTk):
                     command=lambda: self._grade_flashcard(True),
                 ).pack(side="left", padx=8)
 
+    def _on_typing_enter(self) -> None:
+        if not self._quiz_answered:
+            self._submit_typing_quiz()
+        else:
+            self._advance_quiz()
+
+    def _submit_typing_quiz(self) -> None:
+        if self._quiz_answered:
+            return
+        self._quiz_answered = True
+        q = self._quiz_questions[self._quiz_idx]
+        typed = self._typing_var.get().strip().casefold()
+        expected = q.entry.word.strip().casefold()
+        is_ok = typed == expected
+        if is_ok:
+            self._quiz_score += 1
+            msg = f"✓ Chính xác! {q.entry.word} {q.entry.phonetics}"
+            color = theme.SUCCESS
+            self.learning.record_review(q.entry.word, 4, dataset=q.entry.dataset)
+        else:
+            self._quiz_missed.append(q)
+            msg = f"✕ Chưa đúng. Đáp án: {q.entry.word} {q.entry.phonetics}"
+            color = theme.DANGER
+            self.learning.record_review(q.entry.word, 1, dataset=q.entry.dataset)
+
+        if self._quiz_cloze_full:
+            msg += f"\nVí dụ: {self._quiz_cloze_full}"
+        self._typing_feedback.configure(text=msg, text_color=color)
+        self._typing_entry.configure(state="disabled")
+        self._typing_submit_btn.configure(state="disabled")
+        self._quiz_next_btn.configure(state="normal")
+
     def _answer_mc(self, chosen: str, chosen_idx: int) -> None:
         if self._quiz_answered:
             return
@@ -1603,8 +1878,10 @@ class DictionaryApp(ctk.CTk):
         q = self._quiz_questions[self._quiz_idx]
         if chosen == q.answer:
             self._quiz_score += 1
+            self.learning.record_review(q.entry.word, 4, dataset=q.entry.dataset)
         else:
             self._quiz_missed.append(q)
+            self.learning.record_review(q.entry.word, 1, dataset=q.entry.dataset)
 
         for idx, btn in enumerate(self._mc_buttons):
             btn.configure(state="disabled")
@@ -1623,8 +1900,10 @@ class DictionaryApp(ctk.CTk):
         q = self._quiz_questions[self._quiz_idx]
         if known:
             self._quiz_score += 1
+            self.learning.record_review(q.entry.word, 4, dataset=q.entry.dataset)
         else:
             self._quiz_missed.append(q)
+            self.learning.record_review(q.entry.word, 1, dataset=q.entry.dataset)
         self._advance_quiz()
 
     def _advance_quiz(self) -> None:
@@ -1710,11 +1989,12 @@ class DictionaryApp(ctk.CTk):
         stat_rows = self.index.stats()
         total_words = sum(int(r["total"]) for r in stat_rows)
         total_ipa = sum(int(r["with_phonetics"]) for r in stat_rows)
+        learn_sum = self.learning.summary()
         kpis = [
             ("Tổng mục từ", f"{total_words:,}"),
-            ("Bộ dữ liệu", f"{len(stat_rows)}"),
+            ("Chuỗi học SRS", f"{learn_sum['streak_days']} ngày"),
+            ("Đã thuộc (SRS)", f"{learn_sum['mastered']} / {learn_sum['total_tracked']}"),
             ("Có phiên âm IPA", f"{total_ipa:,}"),
-            ("Từ yêu thích", f"{len(self.user_state.favorites):,}"),
         ]
         for idx, (label, val) in enumerate(kpis):
             card = ctk.CTkFrame(

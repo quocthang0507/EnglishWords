@@ -22,6 +22,7 @@ EnglishWords/
 │   ├── quiz.py               # Sinh câu hỏi và luyện tập từ vựng
 │   ├── speech.py             # Phát âm offline (macOS `say`, Linux `espeak`, fallback `pyttsx3`)
 │   ├── favorites.py          # Lưu từ yêu thích, lịch sử tra cứu, theme & tốc độ đọc
+│   ├── learning.py           # Hệ thống lặp lại ngắt quãng SM-2 (SRS), chuỗi học, ghi chú & điền từ
 │   ├── index.py              # Chỉ mục SQLite + FTS5 (unicode61 + trigram) & phân trang
 │   ├── cli.py                # Giao diện CLI thống nhất
 │   └── gui/                  # Ứng dụng Desktop GUI (CustomTkinter)
@@ -54,7 +55,9 @@ pip install -r requirements.txt
 **Tính năng nổi bật của GUI:**
 - **Tra từ tức thì (SQLite FTS5 + B-Tree)**: Đọc stream từng dòng và đánh chỉ mục xuống đĩa (`data/.vocab_index.db`) thay vì nạp toàn bộ vào RAM — tra cứu mượt mà trên >93.000 mục từ (bao gồm cả 85.289 từ trong `wordsEnNew.txt`), hỗ trợ tìm tiếng Việt không dấu (vd: `"hop dong"` → `"hợp đồng"`) và phân trang 100 từ/lượt.
 - **Phát âm chuẩn UK / US (Oxford + Offline TTS)**: Ưu tiên phát âm thu âm chuẩn UK/US từ Oxford Learner's Dictionaries (tự động lưu cache vào `~/.english_words_audio_cache` để nghe lại offline), tự động chuyển sang giọng hệ thống (`Daniel` UK, `Samantha` US, `Linh` Việt trên macOS hoặc `espeak`/`pyttsx3`) khi ngoại tuyến hoặc với cụm từ dài. Có nút bật/tắt **Giọng chuẩn Oxford** và chỉnh tốc độ đọc (`0.75x`, `1.0x`, `1.25x`).
-- **Yêu thích & Luyện tập**: Lưu từ vựng yêu thích, ôn tập theo chế độ **Trắc nghiệm** hoặc **Flashcard** (hỗ trợ cả 2 chiều Anh → Việt / Việt → Anh).
+- **Học mỗi ngày với Spaced Repetition (SM-2)**: Tab **🎓 Học mỗi ngày** tự động lên lịch ôn tập theo 4 mức (*Quên / Khó / Tốt / Dễ*), theo dõi **chuỗi học (streak)**, **mục tiêu mỗi ngày**, trạng thái thuộc từ (`learning` / `review` / `mastered`) và **ghi chú cá nhân** cho từng từ.
+- **4 chế độ Luyện tập**: **Trắc nghiệm**, **Flashcard**, **Nghe & Viết (Dictation)** và **Điền từ vào ví dụ (Cloze)** — mọi lượt luyện tập đều được ghi nhận vào tiến độ học.
+- **Yêu thích & Xuất dữ liệu**: Lưu từ vựng yêu thích, ôn tập riêng và xuất trực tiếp sang **Anki / CSV / JSON** ngay trên giao diện.
 - **Giao diện Dark / Light / System**: Phím tắt `⌘K`/`Ctrl+K` (tìm nhanh), `↑`/`↓` (chọn từ), `Enter` (phát âm), `⌘S`/`Ctrl+S` (lưu từ).
 
 ## Công cụ dòng lệnh (CLI)
@@ -76,8 +79,10 @@ pip install -r requirements.txt
 # Xuất dữ liệu sang JSON, CSV, TSV hoặc Anki
 .venv/bin/python vocab_tool.py export --dataset all --dedupe --format anki -o anki_deck.txt
 
-# Luyện từ vựng trên terminal
+# Luyện từ vựng trên terminal & xem tiến độ SM-2 SRS
 .venv/bin/python vocab_tool.py quiz --dataset ielts -n 10 --mode mc
+.venv/bin/python vocab_tool.py srs --stats
+.venv/bin/python vocab_tool.py srs --review --dataset essential3000 -n 10
 
 # Lấy phiên âm IPA
 .venv/bin/python GetPhonetics.py --word accommodate

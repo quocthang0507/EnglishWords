@@ -13,6 +13,7 @@ from . import oxford as oxford_mod
 from . import phonetics as phon_mod
 from .config import ALL_DATASETS, PROJECT_ROOT, SEMICOLON_DATASETS, WORDLIST_DATASET
 from .index import VocabIndex
+from .learning import LearningStore
 from .quiz import run_quiz
 from .repository import (
     backfill_phonetics,
@@ -255,6 +256,50 @@ def _cmd_enrich(args: argparse.Namespace) -> int:
     return 130 if interrupted else 0
 
 
+def _cmd_srs(args: argparse.Namespace) -> int:
+    store = LearningStore()
+    if args.stats or not args.review:
+        s = store.summary()
+        print(
+            f"SRS Summary | Streak: {s['streak_days']}d (best {s['longest_streak']}d) | "
+            f"Today: {s['reviewed_today']}/{s['daily_goal']} | Due: {s['due_today']}"
+        )
+        print(
+            f"Cards: total={s['total_tracked']} (mastered={s['mastered']}, "
+            f"review={s['review']}, learning={s['learning']}) | Accuracy: {s['accuracy_pct']}%"
+        )
+        if not args.review:
+            return 0
+
+    with VocabIndex(base_dir=args.dir) as index:
+        index.ensure_fresh()
+        due = store.get_due_cards(limit=args.count)
+        if not due:
+            sampled = index.sample_entries(dataset=args.dataset, limit=args.count * 3)
+            for entry in sampled:
+                if not store.is_enrolled(entry.word):
+                    due.append(store.enroll(entry.word, dataset=entry.dataset))
+                if len(due) >= args.count:
+                    break
+        if not due:
+            print("No cards available for SRS review.")
+            return 0
+        by_word = index.get_by_words([c.word for c in due])
+
+    grade_map = {"1": 1, "2": 3, "3": 4, "4": 5}
+    for idx, card in enumerate(due, 1):
+        entry = by_word.get(card.word.casefold())
+        phon = f" {entry.phonetics}" if entry and entry.phonetics else ""
+        print(f"\n[{idx}/{len(due)}] {card.word}{phon}")
+        input("Press Enter to reveal meaning...")
+        print(f"Meaning: {entry.meaning if entry else '(N/A)'}")
+        choice = input("Rate [1=Again, 2=Hard, 3=Good, 4=Easy] (default 3): ").strip()
+        q = grade_map.get(choice, 4)
+        updated = store.record_review(card.word, q, dataset=card.dataset)
+        print(f"Scheduled in {updated.interval_days} day(s) (due {updated.due_date}).")
+    return 0
+
+
 def build_arg_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="Vocabulary CLI & GUI tool for EnglishWords datasets."
@@ -353,6 +398,13 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p_enr.add_argument("--delay", type=float, default=0.25, help="Delay between requests (default: 0.25s)")
     p_enr.add_argument("--no-resume", action="store_true", help="Overwrite instead of resuming")
     p_enr.set_defaults(func=_cmd_enrich)
+
+    p_srs = sub.add_parser("srs", help="Spaced Repetition (SM-2) learning stats and review")
+    p_srs.add_argument("--stats", action="store_true", help="Show SRS progress & streak")
+    p_srs.add_argument("--review", action="store_true", help="Start interactive SM-2 review")
+    p_srs.add_argument("--dataset", default="essential3000", help="Dataset for new cards")
+    p_srs.add_argument("-n", "--count", type=int, default=10, help="Max cards to review")
+    p_srs.set_defaults(func=_cmd_srs)
 
     return parser
 
